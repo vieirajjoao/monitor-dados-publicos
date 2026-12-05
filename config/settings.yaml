@@ -1,0 +1,88 @@
+# Configurações centrais do projeto monitor-dados-publicos
+projeto:
+  nome: "monitor-dados-publicos"
+  ambiente: "dev"
+  timezone: "America/Sao_Paulo"
+
+# Arquitetura Medallion
+paths:
+  bronze_dir: "data/bronze"
+  silver_dir: "data/silver"
+  gold_dir: "data/gold"
+  duckdb_path: "data/gold/monitor.duckdb"
+  mapa_geojson_path: "data/gold/mapa_regionalizado.geojson"
+  keywords_path: "config/keywords.yaml"
+
+# Territórios monitorados (chave oficial: código IBGE)
+territorios:
+  coletar_todas_ufs: true
+  ufs_foco:
+    - codigo_ibge: "31"
+      sigla: "MG"
+      nome: "Minas Gerais"
+  municipios_foco:
+    - codigo_ibge: "3170206"
+      nome: "Uberlândia"
+      uf: "MG"
+    - codigo_ibge: "3106200"
+      nome: "Belo Horizonte"
+      uf: "MG"
+
+# Regras técnicas por fonte pública (sem autenticação)
+fontes:
+  ibge_malhas:
+    base_url: "https://servicodados.ibge.gov.br/api/v3/malhas"
+    formato: "application/vnd.geo+json"
+    qualidade: "intermediaria"
+    timeout_s: 30.0
+
+  camara:
+    api_base_url: "https://dadosabertos.camara.leg.br/api/v2"
+    static_base_url: "https://dadosabertos.camara.leg.br/arquivos"
+    ano_carga_historica: 2026
+    formato_estatico: "json"
+    janela_incremental_dias: 7
+    siglas_tipo:
+      - "PL"
+      - "PLP"
+      - "PEC"
+      - "MPV"
+    delay_entre_paginas_s: 0.25
+
+  senado:
+    base_url: "https://legis.senado.leg.br/dadosabertos"
+    max_rps: 5.0 # Estritamente abaixo do limite operacional de 10 req/s
+    jitter_agendamento_max_s: 45.0 # Evita execução em horários redondos
+    janela_dias: 15
+    siglas_processo:
+      - "PL"
+      - "PEC"
+      - "PLP"
+    registrar_depreciacao: true
+
+  querido_diario:
+    base_url: "https://api.queridodiario.org.br"
+    delay_entre_requisicoes_s: 1.0
+    janela_dias: 30
+    excerpt_size: 500
+    number_of_excerpts: 3
+
+  estaduais:
+    ufs_ativas:
+      - "MG"
+
+# Motor de alertas e notificações
+alertas:
+  habilitado: true
+  severidade_minima_notificacao: "MEDIA" # BAIXA | MEDIA | ALTA | CRITICA
+  canais:
+    console: true
+    webhook_env_var: "MONITOR_WEBHOOK_URL" # Opcional (Slack/Discord/Teams)
+
+# Visualização do mapa regionalizado
+dashboard:
+  titulo: "Monitor de Dados Públicos Brasileiros"
+  centro_inicial:
+    latitude: -18.9186
+    longitude: -48.2772
+  zoom_inicial: 6

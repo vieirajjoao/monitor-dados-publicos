@@ -1,0 +1,35 @@
+# Ambiente virtual Python
+.venv/
+venv/
+env/
+
+# Cache e bytecode Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Variáveis de ambiente e segredos
+.env
+.env.*
+
+# Dados coletados e gerados pela pipeline (Camadas Bronze, Silver e Gold)
+data/bronze/
+data/silver/
+data/gold/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.geojson
+
+# Logs e arquivos temporários
+*.log
+*.part
+.DS_Store
+Thumbs.db
+
+# IDEs e editores
+.vscode/
+.idea/

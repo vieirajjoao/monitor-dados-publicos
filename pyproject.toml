@@ -1,0 +1,1 @@
+[project] name = "monitor-dados-publicos" version = "0.1.0" description = "Pipeline de monitoramento legislativo e geoespacial por esferas" requires-python = "&gt;=3.10" dependencies = [ "httpx&gt;=0.27.0", "pydantic&gt;=2.7.0", "duckdb&gt;=1.0.0", "geopandas&gt;=1.0.0", "pyyaml&gt;=6.0.1", ] [tool.pytest.ini\_options] pythonpath = ["src"]

@@ -1,0 +1,70 @@
+# Palavras-chave monitoradas pelo motor de alertas e pelo coletor municipal.
+# Severidades aceitas: CRITICA | ALTA | MEDIA | BAIXA
+
+constitucional_urgencia:
+  severidade: "CRITICA"
+  descricao: "Mudanças constitucionais, MPs e requerimentos de urgência em plenário"
+  termos:
+    - "proposta de emenda à constituição"
+    - "medida provisória"
+    - "requerimento de urgência"
+    - "quebra de interstício"
+
+orcamento_tributos:
+  severidade: "ALTA"
+  descricao: "Impacto fiscal, orçamento público, licitações e tributação"
+  termos:
+    - "orçamento"
+    - "adequação financeira e orçamentária"
+    - "tributação"
+    - "imposto"
+    - "licitação"
+    - "desestatização"
+
+saude_educacao:
+  severidade: "ALTA"
+  descricao: "Políticas públicas de saúde, SUS e educação"
+  termos:
+    - "sistema único de saúde"
+    - "saúde"
+    - "educação"
+    - "medicamento"
+    - "piso salarial"
+
+seguranca_justica:
+  severidade: "MEDIA"
+  descricao: "Segurança pública, legislação penal e sistema de justiça"
+  termos:
+    - "segurança pública"
+    - "crime organizado"
+    - "feminicídio"
+    - "estatuto do desarmamento"
+
+tecnologia_economia:
+  severidade: "MEDIA"
+  descricao: "Tecnologia, inteligência artificial, trabalho e regulação econômica"
+  termos:
+    - "inteligência artificial"
+    - "escala 6x1"
+    - "trabalho remoto"
+    - "open finance"
+    - "energia renovável"
+
+meio_ambiente_infraestrutura:
+  severidade: "MEDIA"
+  descricao: "Meio ambiente, clima, mineração e infraestrutura"
+  termos:
+    - "meio ambiente"
+    - "mudanças climáticas"
+    - "mineração"
+    - "hidrovia"
+    - "ferrovia"
+
+foco_regional_mg:
+  severidade: "ALTA"
+  descricao: "Menções diretas ao estado de Minas Gerais e municípios monitorados"
+  termos:
+    - "minas gerais"
+    - "uberlândia"
+    - "belo horizonte"
+    - "triângulo mineiro"
