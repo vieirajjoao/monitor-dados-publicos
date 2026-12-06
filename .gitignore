@@ -33,3 +33,8 @@ Thumbs.db
 # IDEs e editores
 .vscode/
 .idea/
+# Relatórios de cobertura (pytest-cov)
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
