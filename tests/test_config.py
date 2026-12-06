@@ -27,7 +27,7 @@ def test_settings_yaml_estrutura_valida() -> None:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert isinstance(data, dict)
 
-    for secao in ("projeto", "paths", "territorios", "fontes", "alertas", "dashboard"):
+    for secao in ("projeto", "paths", "territorios", "fontes", "alertas", "dashboard", "api"):
         assert secao in data, f"Seção obrigatória ausente em settings.yaml: {secao}"
 
     assert data["paths"]["duckdb_path"].endswith(".duckdb")
@@ -35,6 +35,14 @@ def test_settings_yaml_estrutura_valida() -> None:
     assert data["alertas"]["severidade_minima_notificacao"] in ORDEM_SEVERIDADE
     assert "latitude" in data["dashboard"]["centro_inicial"]
     assert "longitude" in data["dashboard"]["centro_inicial"]
+
+    api_cfg = data["api"]
+    assert isinstance(api_cfg["titulo"], str) and api_cfg["titulo"].strip() != ""
+    assert isinstance(api_cfg["versao"], str) and api_cfg["versao"].strip() != ""
+    assert isinstance(api_cfg["host"], str) and api_cfg["host"].strip() != ""
+    assert isinstance(api_cfg["port"], int) and 1 <= api_cfg["port"] <= 65535
+    assert isinstance(api_cfg["cors_origins"], list) and len(api_cfg["cors_origins"]) >= 1
+    assert "*" not in api_cfg["cors_origins"]
 
 
 @pytest.mark.unit
