@@ -1,0 +1,36 @@
+# Segredos, credenciais e variáveis de ambiente
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.cert
+secrets/
+*credentials*.json
+
+# Dados coletados, bancos analíticos e artefatos da Medallion
+data/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.geojson
+*.csv
+*.xlsx
+*.sql
+*.dump
+
+# Ambiente virtual, caches e cobertura
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+dist/
+build/
+*.egg-info/
