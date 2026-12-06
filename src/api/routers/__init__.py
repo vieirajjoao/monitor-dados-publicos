@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from src.api.routers.eventos import router as eventos_router
+from src.api.routers.mapa import router as mapa_router
 from src.api.routers.topicos import router as topicos_router
 
-__all__ = ["eventos_router", "topicos_router"]
+__all__ = ["eventos_router", "mapa_router", "topicos_router"]
