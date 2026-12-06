@@ -23,7 +23,7 @@ import logging
 import os
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -122,7 +122,7 @@ class ResumoExecucaoSummarizer(BaseModel):
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _limpar_espacos(texto: str | None) -> str:
@@ -146,7 +146,7 @@ def _formatar_rotulo(tipo_ato: str | None, numero: str | None, ano: int | None) 
 
 
 def _calcular_hash_ementa(rotulo: str, ementa: str) -> str:
-    base = f"{rotulo.strip()}|{_limpar_espacos(ementa)}".encode("utf-8")
+    base = f"{rotulo.strip()}|{_limpar_espacos(ementa)}".encode()
     return hashlib.sha256(base).hexdigest()
 
 

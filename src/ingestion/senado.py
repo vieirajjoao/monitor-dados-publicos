@@ -106,7 +106,7 @@ class SenadoCollector:
     def __enter__(self) -> SenadoCollector:
         return self
 
-    def __exit__(self, *args: Any) -> None:
+    def __exit__(self, *args: object) -> None:
         self.close()
 
     def close(self) -> None:

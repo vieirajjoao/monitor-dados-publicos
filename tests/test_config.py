@@ -10,7 +10,11 @@ import yaml
 
 from src.alerts.engine import ORDEM_SEVERIDADE
 from src.ingestion.querido_diario import carregar_keywords_yaml
-from src.transform.glossary import EntradaGlossario, carregar_glossario, normalizar_para_busca
+from src.transform.glossary import (
+    EntradaGlossario,
+    carregar_glossario,
+    normalizar_para_busca,
+)
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 

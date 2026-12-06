@@ -35,3 +35,14 @@ exclude_lines = [
     "if __name__ == .__main__.:",
     "if TYPE_CHECKING:",
 ]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+ignore = [
+    "BLE001", # Fallbacks intencionais de resiliência (PyArrow, JSON Bronze, LLM, webhook)
+    "TRY004", # Contratos públicos já validados com ValueError nos testes
+    "PYI034", # Compatibilidade de __enter__ sem exigir typing_extensions
+]

@@ -13,7 +13,7 @@ import logging
 from abc import ABC, abstractmethod
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 from pydantic import BaseModel, Field
@@ -101,7 +101,7 @@ class BaseStateCollector(ABC):
     def __enter__(self) -> BaseStateCollector:
         return self
 
-    def __exit__(self, *args: Any) -> None:
+    def __exit__(self, *args: object) -> None:
         self.close()
 
     def close(self) -> None:
@@ -172,7 +172,7 @@ class BaseStateCollector(ABC):
 class StateCollectorRegistry:
     """Registro central para plugar coletores estaduais por sigla da UF."""
 
-    _collectors: dict[str, type[BaseStateCollector]] = {}
+    _collectors: ClassVar[dict[str, type[BaseStateCollector]]] = {}
 
     @classmethod
     def register(cls, collector_cls: type[BaseStateCollector]) -> type[BaseStateCollector]:

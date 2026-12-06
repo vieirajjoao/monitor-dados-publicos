@@ -18,7 +18,7 @@ import logging
 import os
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -93,7 +93,7 @@ class ResumoExecucaoAlertas(BaseModel):
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def _limpar_espacos(texto: str | None) -> str:
@@ -142,7 +142,7 @@ def _truncar(texto: str, max_chars: int = 220) -> str:
 
 
 def _gerar_alerta_id(origem_chave: str, categoria: str, termo: str) -> str:
-    base = f"{origem_chave}|{categoria}|{termo.lower()}".encode("utf-8")
+    base = f"{origem_chave}|{categoria}|{termo.lower()}".encode()
     return f"ALT-{hashlib.sha256(base).hexdigest()[:16].upper()}"
 
 

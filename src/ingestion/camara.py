@@ -94,7 +94,7 @@ class CamaraCollector:
     def __enter__(self) -> CamaraCollector:
         return self
 
-    def __exit__(self, *args: Any) -> None:
+    def __exit__(self, *args: object) -> None:
         self.close()
 
     def close(self) -> None:

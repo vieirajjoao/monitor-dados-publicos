@@ -335,7 +335,7 @@ class GeoEnricher:
         resultado = {
             "nomes_municipios_resolvidos": nomes_resolvidos,
             "vinculos_geograficos": total_vinculos,
-            "feicoes_geograficas": int(len(enriquecido)),
+            "feicoes_geograficas": len(enriquecido),
             "geoparquet_silver": str(geoparquet_path),
             "geojson_gold": str(geojson_out_path),
         }
