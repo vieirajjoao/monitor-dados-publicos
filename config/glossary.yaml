@@ -1,0 +1,242 @@
+# Glossário determinístico de ritos, siglas e termos legislativos brasileiros.
+# Usado para anexar explicações em linguagem cidadã sem custo de LLM.
+# Categorias: RITO | TIPO_ATO | VOTACAO | COMISSAO | TRAMITACAO
+
+termos:
+  - id: "requerimento_urgencia"
+    termo: "Requerimento de Urgência (Art. 155)"
+    categoria: "RITO"
+    padroes:
+      - "(?<!\\w)requerimento\\s+de\\s+urgencia(?!\\w)"
+      - "(?<!\\w)art\\.?\\s*155\\s+do\\s+ricd(?!\\w)"
+      - "(?<!\\w)regime\\s+de\\s+urgencia(?!\\w)"
+    resumo_curto: "Acelera a votação direto no Plenário, pulando etapas de comissões."
+    explicacao_cidada: "Pedido que permite levar um projeto diretamente à votação no Plenário, dispensando prazos e análises em todas as comissões temáticas."
+
+  - id: "quebra_intersticio"
+    termo: "Quebra de Interstício"
+    categoria: "RITO"
+    padroes:
+      - "(?<!\\w)quebra\\s+de\\s+intersticio(?!\\w)"
+      - "(?<!\\w)dispensa\\s+de\\s+intersticio(?!\\w)"
+    resumo_curto: "Dispensa o prazo mínimo de espera entre etapas de votação."
+    explicacao_cidada: "Permite votar rapidamente o próximo turno ou etapa de um projeto sem aguardar o intervalo regimental de sessões normalmente exigido."
+
+  - id: "destaque"
+    termo: "Destaque (DVS)"
+    categoria: "VOTACAO"
+    padroes:
+      - "(?<!\\w)destaque\\s+para\\s+votacao\\s+em\\s+separado(?!\\w)"
+      - "(?<!\\w)dvs(?!\\w)"
+      - "(?<!\\w)destaque\\s+de\\s+bancada(?!\\w)"
+      - "(?<!\\w)votacao\\s+do\\s+destaque(?!\\w)"
+      - "(?<!\\w)mantido\\s+o\\s+texto(?!\\w)"
+      - "(?<!\\w)suprimido\\s+o\\s+texto(?!\\w)"
+    resumo_curto: "Votação separada para manter, retirar ou alterar um trecho específico do projeto."
+    explicacao_cidada: "Depois de aprovar o texto principal, parlamentares podem pedir que um artigo ou emenda seja votado à parte para tentar removê-lo ou modificá-lo."
+
+  - id: "substitutivo"
+    termo: "Substitutivo / Subemenda Substitutiva"
+    categoria: "TRAMITACAO"
+    padroes:
+      - "(?<!\\w)subemenda\\s+substitutiva(?!\\w)"
+      - "(?<!\\w)substitutivo(?!\\w)"
+    resumo_curto: "Nova versão completa do projeto redigida pelo relator."
+    explicacao_cidada: "Em vez de fazer pequenos ajustes pontuais, o relator escreve um texto novo que substitui integralmente a proposta original, mantendo o mesmo tema."
+
+  - id: "medida_provisoria"
+    termo: "Medida Provisória (MPV)"
+    categoria: "TIPO_ATO"
+    padroes:
+      - "(?<!\\w)medida\\s+provisoria(?!\\w)"
+      - "(?<!\\w)mpv[\\s-]*\\d+"
+    resumo_curto: "Norma do Presidente com força de lei imediata, que precisa do aval do Congresso."
+    explicacao_cidada: "Regra editada pelo Presidente da República em casos de relevância e urgência. Vale imediatamente, mas perde a validade se o Congresso não a aprovar em até 120 dias."
+
+  - id: "pec"
+    termo: "Proposta de Emenda à Constituição (PEC)"
+    categoria: "TIPO_ATO"
+    padroes:
+      - "(?<!\\w)proposta\\s+de\\s+emenda\\s+a\\s+constituicao(?!\\w)"
+      - "(?<!\\w)pec[\\s-]*\\d+"
+    resumo_curto: "Proposta que altera diretamente a Constituição Federal."
+    explicacao_cidada: "É o tipo de alteração legislativa mais rigoroso: exige aprovação em dois turnos na Câmara e dois no Senado, com apoio mínimo de 3/5 dos parlamentares em cada votação."
+
+  - id: "plp"
+    termo: "Projeto de Lei Complementar (PLP)"
+    categoria: "TIPO_ATO"
+    padroes:
+      - "(?<!\\w)projeto\\s+de\\s+lei\\s+complementar(?!\\w)"
+      - "(?<!\\w)plp[\\s-]*\\d+"
+    resumo_curto: "Projeto sobre temas específicos da Constituição que exige maioria absoluta."
+    explicacao_cidada: "Regulamenta assuntos destacados pela Constituição (como regras tributárias e fiscais). Para passar, precisa dos votos da maioria absoluta dos parlamentares (257 deputados e 41 senadores)."
+
+  - id: "pl"
+    termo: "Projeto de Lei Ordinária (PL)"
+    categoria: "TIPO_ATO"
+    padroes:
+      - "(?<!\\w)projeto\\s+de\\s+lei(?!\\s+complementar)(?!\\w)"
+      - "(?<!\\w)pl[\\s-]*\\d+"
+    resumo_curto: "Proposta padrão para criar ou alterar uma lei comum."
+    explicacao_cidada: "Tipo mais frequente de proposta legislativa. Pode ser aprovado por maioria simples (mais da metade dos parlamentares presentes na sessão, respeitado o quórum mínimo)."
+
+  - id: "pdl"
+    termo: "Projeto de Decreto Legislativo (PDL)"
+    categoria: "TIPO_ATO"
+    padroes:
+      - "(?<!\\w)projeto\\s+de\\s+decreto\\s+legislativo(?!\\w)"
+      - "(?<!\\w)pdl[\\s-]*\\d+"
+      - "(?<!\\w)pdc[\\s-]*\\d+"
+    resumo_curto: "Ato exclusivo do Congresso, como sustar decretos do Executivo ou aprovar tratados."
+    explicacao_cidada: "Trata de matérias de competência exclusiva do Congresso Nacional — por exemplo, suspender um decreto presidencial ou validar acordos internacionais — e dispensa sanção do Presidente."
+
+  - id: "tramitacao_conclusiva"
+    termo: "Tramitação Conclusiva nas Comissões (Art. 24, II)"
+    categoria: "TRAMITACAO"
+    padroes:
+      - "(?<!\\w)poder\\s+conclusivo(?!\\w)"
+      - "(?<!\\w)tramitacao\\s+conclusiva(?!\\w)"
+      - "(?<!\\w)art\\.?\\s*24\\s*,?\\s*ii(?!\\w)"
+    resumo_curto: "O projeto pode ser aprovado apenas nas comissões, sem ir ao Plenário."
+    explicacao_cidada: "Permite que um projeto seja aprovado definitivamente pelas comissões técnicas sem precisar passar pelo Plenário, salvo se houver recurso assinado por parlamentares."
+
+  - id: "tramitacao_simultanea"
+    termo: "Tramitação Simultânea"
+    categoria: "TRAMITACAO"
+    padroes:
+      - "(?<!\\w)tramitacao\\s+simultanea(?!\\w)"
+    resumo_curto: "Análise ao mesmo tempo em mais de uma comissão para ganhar tempo."
+    explicacao_cidada: "Em vez de passar por uma comissão de cada vez em fila, o projeto é analisado em paralelo por diferentes comissões, geralmente após aprovação de urgência."
+
+  - id: "votacao_simbolica"
+    termo: "Votação Simbólica"
+    categoria: "VOTACAO"
+    padroes:
+      - "(?<!\\w)votacao\\s+simbolica(?!\\w)"
+      - "(?<!\\w)voto\\s+simbolico(?!\\w)"
+    resumo_curto: "Aprovação por acordo de lideranças, sem registro individual de cada voto."
+    explicacao_cidada: "Quando há consenso entre partidos, o presidente da sessão proclama o resultado sem abrir o painel eletrônico, não registrando nominalmente como cada parlamentar votou."
+
+  - id: "votacao_nominal"
+    termo: "Votação Nominal"
+    categoria: "VOTACAO"
+    padroes:
+      - "(?<!\\w)votacao\\s+nominal(?!\\w)"
+      - "(?<!\\w)verificacao\\s+de\\s+votacao(?!\\w)"
+    resumo_curto: "Votação no painel eletrônico com registro público do voto de cada parlamentar."
+    explicacao_cidada: "Cada deputado ou senador registra seu voto (Sim, Não ou Abstenção) no painel eletrônico, permitindo que qualquer cidadão confira o posicionamento individual."
+
+  - id: "obstrucao"
+    termo: "Obstrução Parlamentar"
+    categoria: "RITO"
+    padroes:
+      - "(?<!\\w)em\\s+obstrucao(?!\\w)"
+      - "(?<!\\w)obstrucao\\s+parlamentar(?!\\w)"
+      - "(?<!\\w)retirada\\s+de\\s+pauta(?!\\w)"
+      - "(?<!\\w)adiamento\\s+da\\s+votacao(?!\\w)"
+      - "(?<!\\w)adiamento\\s+da\\s+discussao(?!\\w)"
+    resumo_curto: "Estratégia regimental da minoria para atrasar ou impedir uma votação."
+    explicacao_cidada: "Uso de requerimentos previstos no regimento — como pedidos de adiamento, retirada de pauta ou verificação de quórum — para ganhar tempo de negociação ou barrar uma votação."
+
+  - id: "emenda"
+    termo: "Emenda / Emenda Aglutinativa"
+    categoria: "TRAMITACAO"
+    padroes:
+      - "(?<!\\w)emenda\\s+aglutinativa(?!\\w)"
+      - "(?<!\\w)emenda\\s+de\\s+plenario(?!\\w)"
+      - "(?<!\\w)emenda\\s+modificativa(?!\\w)"
+      - "(?<!\\w)emenda\\s+supressiva(?!\\w)"
+      - "(?<!\\w)emenda\\s+aditiva(?!\\w)"
+    resumo_curto: "Proposta de alteração pontual dentro de um projeto em tramitação."
+    explicacao_cidada: "Sugestão apresentada por parlamentares para adicionar, remover ou fundir (aglutinar) trechos específicos de um projeto de lei antes de sua aprovação final."
+
+  - id: "parecer_relator"
+    termo: "Parecer do Relator"
+    categoria: "TRAMITACAO"
+    padroes:
+      - "(?<!\\w)aprovado\\s+o\\s+parecer(?!\\w)"
+      - "(?<!\\w)parecer\\s+do\\s+relator(?!\\w)"
+      - "(?<!\\w)adotada\\s+pelo\\s+relator(?!\\w)"
+      - "(?<!\\w)relatoria(?!\\w)"
+    resumo_curto: "Análise técnica e recomendação de voto elaborada pelo parlamentar responsável."
+    explicacao_cidada: "Documento oficial em que o parlamentar designado como relator avalia o projeto, propõe alterações e recomenda se a comissão ou o Plenário deve aprová-lo ou rejeitá-lo."
+
+  - id: "redacao_final"
+    termo: "Redação Final"
+    categoria: "TRAMITACAO"
+    padroes:
+      - "(?<!\\w)redacao\\s+final(?!\\w)"
+    resumo_curto: "Revisão final do texto aprovado antes de seguir para a outra Casa ou sanção."
+    explicacao_cidada: "Última etapa de consolidação linguística e jurídica do texto já aprovado em votação, sem mudança de mérito, preparando o documento para envio ao Senado, Câmara ou Presidência."
+
+  - id: "veto"
+    termo: "Veto Presidencial"
+    categoria: "RITO"
+    padroes:
+      - "(?<!\\w)veto\\s+presidencial(?!\\w)"
+      - "(?<!\\w)derrubada\\s+de\\s+veto(?!\\w)"
+      - "(?<!\\w)manutencao\\s+do\\s+veto(?!\\w)"
+      - "(?<!\\w)veto\\s+parcial(?!\\w)"
+      - "(?<!\\w)veto\\s+total(?!\\w)"
+    resumo_curto: "Recusa total ou parcial do Presidente a uma lei aprovada pelo Congresso."
+    explicacao_cidada: "O Presidente pode barrar trechos ou todo um projeto aprovado pelos parlamentares. O Congresso pode manter o veto ou derrubá-lo em sessão conjunta por maioria absoluta."
+
+  - id: "ccjc"
+    termo: "CCJC / CCJ (Comissão de Constituição e Justiça)"
+    categoria: "COMISSAO"
+    padroes:
+      - "(?<!\\w)ccjc(?!\\w)"
+      - "(?<!\\w)ccj(?!\\w)"
+      - "(?<!\\w)comissao\\s+de\\s+constituicao\\s+e\\s+justica(?!\\w)"
+    resumo_curto: "Comissão que verifica se o projeto respeita a Constituição e as leis vigentes."
+    explicacao_cidada: "Analisa a constitucionalidade, a legalidade e a técnica jurídica das propostas. Se considerar um projeto inconstitucional, ele pode ser arquivado."
+
+  - id: "cft_cae"
+    termo: "CFT / CAE (Finanças, Tributação e Assuntos Econômicos)"
+    categoria: "COMISSAO"
+    padroes:
+      - "(?<!\\w)cft(?!\\w)"
+      - "(?<!\\w)comissao\\s+de\\s+financas\\s+e\\s+tributacao(?!\\w)"
+      - "(?<!\\w)adequacao\\s+financeira\\s+e\\s+orcamentaria(?!\\w)"
+      - "(?<!\\w)comissao\\s+de\\s+assuntos\\s+economicos(?!\\w)"
+    resumo_curto: "Comissão que avalia o impacto do projeto nas contas públicas e impostos."
+    explicacao_cidada: "Verifica se a proposta tem fonte de recursos e respeita as regras do orçamento público e da responsabilidade fiscal."
+
+  - id: "apensacao"
+    termo: "Apensação (Projetos Apensados)"
+    categoria: "TRAMITACAO"
+    padroes:
+      - "(?<!\\w)apensad[oa]s?(?!\\w)"
+      - "(?<!\\w)apensacao(?!\\w)"
+      - "(?<!\\w)tramitando\\s+em\\s+conjunto(?!\\w)"
+    resumo_curto: "Reunião de projetos parecidos para tramitarem juntos."
+    explicacao_cidada: "Quando existem vários projetos sobre o mesmo assunto, eles são agrupados ao mais antigo para serem analisados e votados em conjunto, evitando leis duplicadas."
+
+  - id: "audiencia_publica"
+    termo: "Audiência Pública"
+    categoria: "RITO"
+    padroes:
+      - "(?<!\\w)audiencia\\s+publica(?!\\w)"
+    resumo_curto: "Reunião aberta para ouvir especialistas, entidades e cidadãos sobre um tema."
+    explicacao_cidada: "Espaço formal em que comissões parlamentares convidam representantes da sociedade civil, especialistas e órgãos públicos para debater os impactos de uma proposta antes da votação."
+
+  - id: "quorum_maioria"
+    termo: "Quórum / Maioria Absoluta"
+    categoria: "VOTACAO"
+    padroes:
+      - "(?<!\\w)quorum(?!\\w)"
+      - "(?<!\\w)maioria\\s+absoluta(?!\\w)"
+      - "(?<!\\w)maioria\\s+qualificada(?!\\w)"
+      - "(?<!\\w)tres\\s+quintos(?!\\w)"
+    resumo_curto: "Número mínimo de parlamentares exigido para abrir sessão ou aprovar uma proposta."
+    explicacao_cidada: "Define quantos votos são necessários para validar uma decisão: maioria simples conta apenas os presentes; maioria absoluta exige mais da metade do total de cadeiras da Casa."
+
+  - id: "sancao_promulgacao"
+    termo: "Sanção / Promulgação"
+    categoria: "TRAMITACAO"
+    padroes:
+      - "(?<!\\w)sancao\\s+presidencial(?!\\w)"
+      - "(?<!\\w)enviado\\s+a\\s+sancao(?!\\w)"
+      - "(?<!\\w)promulgacao(?!\\w)"
+    resumo_curto: "Ato final que transforma o projeto aprovado em lei oficial em vigor."
+    explicacao_cidada: "Após passar pela Câmara e pelo Senado, a proposta vai ao Presidente da República para sanção (concordância) e promulgação, momento em que se torna lei publicada no Diário Oficial."
