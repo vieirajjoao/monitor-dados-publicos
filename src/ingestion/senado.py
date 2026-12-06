@@ -151,10 +151,11 @@ class SenadoCollector:
                         response=response,
                     )
 
+                response.raise_for_status()
+
                 if response.status_code == 204 or not response.content.strip():
                     return []
 
-                response.raise_for_status()
                 return response.json()
 
             except httpx.HTTPStatusError as exc:

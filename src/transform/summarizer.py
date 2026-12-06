@@ -400,7 +400,7 @@ class LegislativeSummarizer:
     ) -> SaidaEnriquecimentoCidadao:
         if self.provedor_ativo == "gemini" and self.modelo_ativo:
             url = (
-                f"[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)"
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{self.modelo_ativo}:generateContent"
             )
             resp = client.post(
