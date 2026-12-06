@@ -263,10 +263,23 @@ class ResumoRegionalSchema(BaseModel):
     total_ocorrencias: int = Field(default=0, ge=0)
 
 
+class KpisRegionaisSchema(BaseModel):
+    """KPIs consolidados a partir das linhas retornadas de `vw_resumo_regional`."""
+
+    total_atos_diretos: int = Field(default=0, ge=0)
+    total_atos_mencionados: int = Field(default=0, ge=0)
+    total_votacoes_diretas: int = Field(default=0, ge=0)
+    total_votacoes_mencionadas: int = Field(default=0, ge=0)
+    total_alertas: int = Field(default=0, ge=0)
+    total_ocorrencias: int = Field(default=0, ge=0)
+    localidades_com_ocorrencias: int = Field(default=0, ge=0)
+
+
 class MapaResumoRespostaSchema(BaseModel):
     """Resumo tabular de ocorrências legislativas por território."""
 
     total_localidades: int = Field(..., ge=0)
+    kpis: KpisRegionaisSchema = Field(default_factory=KpisRegionaisSchema)
     regioes: list[ResumoRegionalSchema] = Field(default_factory=list)
 
 
