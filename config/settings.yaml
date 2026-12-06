@@ -86,3 +86,20 @@ dashboard:
     latitude: -18.9186
     longitude: -48.2772
   zoom_inicial: 6
+
+# API REST (FastAPI) — camada read-only sobre o DuckDB Gold
+api:
+  titulo: "Monitor de Dados Públicos Brasileiros — API"
+  versao: "0.2.0"
+  descricao: "API read-only sobre a camada Gold (DuckDB) para eventos legislativos acessíveis, tópicos e mapa regionalizado."
+  host: "0.0.0.0"
+  port: 8080
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://127.0.0.1:3000"
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"
+    - "http://localhost:8000"
+    - "http://127.0.0.1:8000"
+    - "http://localhost:8080"
+    - "http://127.0.0.1:8080"
