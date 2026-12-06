@@ -7,14 +7,84 @@ tópicos e mapa regionalizado (`vw_resumo_regional` e `mapa_regionalizado.geojso
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 SeveridadeAlerta = Literal["CRITICA", "ALTA", "MEDIA", "BAIXA"]
+EsferaLegislativa = Literal["FEDERAL", "ESTADUAL", "MUNICIPAL"]
+OrdenacaoEventos = Literal[
+    "data_desc",
+    "severidade_desc",
+    "repercussao_desc",
+    "relevancia_regional",
+]
 TipoEvento = Literal["VOTACAO", "ATO"]
 StatusSaude = Literal["ok", "degraded"]
+
+UFS_VALIDAS: frozenset[str] = frozenset(
+    {
+        "AC",
+        "AL",
+        "AM",
+        "AP",
+        "BA",
+        "CE",
+        "DF",
+        "ES",
+        "GO",
+        "MA",
+        "MG",
+        "MS",
+        "MT",
+        "PA",
+        "PB",
+        "PE",
+        "PI",
+        "PR",
+        "RJ",
+        "RN",
+        "RO",
+        "RR",
+        "RS",
+        "SC",
+        "SE",
+        "SP",
+        "TO",
+        "BR",
+    }
+)
+_CODIGO_IBGE_RE = re.compile(r"^(?:BR|\d{2}|\d{7})$")
+
+
+def _normalizar_uf_opcional(valor: object) -> object:
+    """Normaliza e valida sigla de UF brasileira (ou 'BR') para filtros da API."""
+    if valor is None:
+        return None
+    if not isinstance(valor, str):
+        raise ValueError("UF inválida. Informe uma sigla de 2 letras (ex.: MG, SP) ou BR.")
+    uf_norm = valor.strip().upper()
+    if uf_norm not in UFS_VALIDAS:
+        raise ValueError(
+            "UF inválida. Informe uma sigla brasileira válida (ex.: MG, SP) ou BR."
+        )
+    return uf_norm
+
+
+def _normalizar_upper_se_str(valor: object) -> object:
+    """Normaliza strings para maiúsculas preservando tipos inválidos para o Pydantic."""
+    if isinstance(valor, str):
+        return valor.strip().upper()
+    return valor
+
+
+def _remover_acentos_lower(texto: str) -> str:
+    """Remove sinais diacríticos (NFKD) e converte o texto para minúsculas."""
+    nfkd = unicodedata.normalize("NFKD", texto)
+    return "".join(ch for ch in nfkd if unicodedata.category(ch) != "Mn").lower()
 
 
 # ---------------------------------------------------------------------------
@@ -236,6 +306,159 @@ class TopicosRespostaSchema(BaseModel):
 
     total_topicos: int = Field(..., ge=0)
     itens: list[TopicoContagemSchema] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Filtros de consulta validados via Pydantic (Query Params — Issue #8)
+# ---------------------------------------------------------------------------
+
+
+class FiltrosEventosQuery(BaseModel):
+    """Parâmetros de filtro, ordenação e paginação de `GET /api/v1/eventos`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    topico: str | None = Field(
+        default=None,
+        max_length=120,
+        description="Slug do tópico legislativo (ex.: saude, saude-e-educacao).",
+    )
+    esfera: EsferaLegislativa | None = Field(
+        default=None,
+        description="Esfera federativa do evento (FEDERAL, ESTADUAL ou MUNICIPAL).",
+    )
+    uf: str | None = Field(
+        default=None,
+        description="Sigla da UF (ex.: MG, SP) ou BR (filtra direta ou mencionada).",
+    )
+    codigo_ibge: str | None = Field(
+        default=None,
+        description="Código IBGE ('BR', 2 dígitos de UF ou 7 dígitos de município).",
+    )
+    severidade: SeveridadeAlerta | None = Field(
+        default=None,
+        description="Severidade máxima de alerta associada (CRITICA, ALTA, MEDIA, BAIXA).",
+    )
+    data_inicio: date | None = Field(
+        default=None,
+        description="Data inicial inclusiva do evento (YYYY-MM-DD).",
+    )
+    data_fim: date | None = Field(
+        default=None,
+        description="Data final inclusiva do evento (YYYY-MM-DD).",
+    )
+    q: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Busca textual livre (insensível a maiúsculas e acentos).",
+    )
+    ordenar_por: OrdenacaoEventos = Field(
+        default="data_desc",
+        description=(
+            "Critério de ordenação: data_desc, severidade_desc, "
+            "repercussao_desc ou relevancia_regional."
+        ),
+    )
+    limit: int = Field(
+        default=20,
+        ge=1,
+        le=100,
+        description="Quantidade máxima de itens por página (1 a 100).",
+    )
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Deslocamento inicial para paginação (>= 0).",
+    )
+
+    @field_validator("topico", mode="before")
+    @classmethod
+    def _validar_topico(cls, valor: object) -> object:
+        if valor is None:
+            return None
+        if not isinstance(valor, str):
+            raise ValueError("topico deve ser uma string.")
+        limpo = valor.strip()
+        if not limpo:
+            return None
+        return _remover_acentos_lower(limpo)
+
+    @field_validator("esfera", mode="before")
+    @classmethod
+    def _validar_esfera(cls, valor: object) -> object:
+        return _normalizar_upper_se_str(valor)
+
+    @field_validator("uf", mode="before")
+    @classmethod
+    def _validar_uf(cls, valor: object) -> object:
+        return _normalizar_uf_opcional(valor)
+
+    @field_validator("codigo_ibge", mode="before")
+    @classmethod
+    def _validar_codigo_ibge(cls, valor: object) -> object:
+        if valor is None:
+            return None
+        if not isinstance(valor, str):
+            raise ValueError("codigo_ibge deve ser uma string.")
+        cod = valor.strip().upper()
+        if not _CODIGO_IBGE_RE.match(cod):
+            raise ValueError(
+                "codigo_ibge inválido. Use 'BR', código de UF (2 dígitos) "
+                "ou município (7 dígitos)."
+            )
+        return cod
+
+    @field_validator("severidade", mode="before")
+    @classmethod
+    def _validar_severidade(cls, valor: object) -> object:
+        return _normalizar_upper_se_str(valor)
+
+    @field_validator("q", mode="before")
+    @classmethod
+    def _validar_q(cls, valor: object) -> object:
+        if valor is None:
+            return None
+        if not isinstance(valor, str):
+            raise ValueError("q deve ser uma string.")
+        limpo = valor.strip()
+        if not limpo:
+            return None
+        return limpo
+
+    @model_validator(mode="after")
+    def _validar_intervalo_datas(self) -> FiltrosEventosQuery:
+        if (
+            self.data_inicio is not None
+            and self.data_fim is not None
+            and self.data_inicio > self.data_fim
+        ):
+            raise ValueError("data_inicio não pode ser posterior a data_fim.")
+        return self
+
+
+class FiltrosTopicosQuery(BaseModel):
+    """Parâmetros opcionais de filtro para `GET /api/v1/topicos`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    uf: str | None = Field(
+        default=None,
+        description="Sigla da UF (ex.: MG, SP) ou BR para filtrar tópicos.",
+    )
+    esfera: EsferaLegislativa | None = Field(
+        default=None,
+        description="Esfera federativa (FEDERAL, ESTADUAL ou MUNICIPAL).",
+    )
+
+    @field_validator("uf", mode="before")
+    @classmethod
+    def _validar_uf(cls, valor: object) -> object:
+        return _normalizar_uf_opcional(valor)
+
+    @field_validator("esfera", mode="before")
+    @classmethod
+    def _validar_esfera(cls, valor: object) -> object:
+        return _normalizar_upper_se_str(valor)
 
 
 # ---------------------------------------------------------------------------
