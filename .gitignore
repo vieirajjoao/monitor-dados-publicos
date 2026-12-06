@@ -14,6 +14,7 @@ __pycache__/
 # Variáveis de ambiente e segredos
 .env
 .env.*
+!.env.example
 
 # Dados coletados e gerados pela pipeline (Camadas Bronze, Silver e Gold)
 data/bronze/
