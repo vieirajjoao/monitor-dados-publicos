@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor de Dados Públicos Brasileiros</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-title-row">
+        <h1>Monitor de Dados Públicos Brasileiros</h1>
+        <span class="status-pill" id="api-status-pill" aria-live="polite">Conectando…</span>
+      </div>
+      <p class="brand-subtitle">
+        Acompanhamento regionalizado de atos legislativos, votações e alertas em linguagem cidadã
+        · <a href="/docs" target="_blank" rel="noopener noreferrer">Documentação da API (/docs)</a>
+      </p>
+    </div>
+
+    <section class="kpis" id="kpi-container" aria-label="Indicadores consolidados">
+      <div class="kpi">
+        <div class="label">Localidades</div>
+        <div class="value" id="kpi-localidades">—</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Atos</div>
+        <div class="value" id="kpi-atos">—</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Votações</div>
+        <div class="value" id="kpi-votacoes">—</div>
+      </div>
+      <div class="kpi alta">
+        <div class="label">Alertas</div>
+        <div class="value" id="kpi-alertas">—</div>
+      </div>
+      <div class="kpi accent">
+        <div class="label">Ocorrências</div>
+        <div class="value" id="kpi-ocorrencias">—</div>
+      </div>
+    </section>
+  </header>
+
+  <main class="workspace">
+    <section class="map-section" aria-label="Mapa regionalizado interativo">
+      <div class="map-toolbar">
+        <div class="map-badges" id="map-filter-banner" aria-live="polite">
+          <span class="map-hint">Clique em um estado ou município no mapa para filtrar o feed</span>
+        </div>
+        <button type="button" class="btn-ghost hidden" id="btn-limpar-territorio">
+          Limpar território
+        </button>
+      </div>
+
+      <div id="map" role="region" aria-label="Mapa coroplético de ocorrências legislativas"></div>
+
+      <div class="map-legend" aria-label="Legenda de intensidade de ocorrências">
+        <span class="legend-title">Ocorrências:</span>
+        <span class="legend-item"><i class="swatch sw-0"></i>0</span>
+        <span class="legend-item"><i class="swatch sw-1"></i>1–4</span>
+        <span class="legend-item"><i class="swatch sw-2"></i>5–19</span>
+        <span class="legend-item"><i class="swatch sw-3"></i>20–99</span>
+        <span class="legend-item"><i class="swatch sw-4"></i>100+</span>
+      </div>
+    </section>
+
+    <aside class="feed-panel" aria-label="Filtros e feed de eventos legislativos">
+      <section class="topics-bar" aria-label="Tópicos legislativos">
+        <div class="section-heading">
+          <span>Tópicos em destaque</span>
+          <span class="muted-counter" id="topicos-contador"></span>
+        </div>
+        <div class="topics-chips" id="topicos-container" role="group" aria-label="Filtrar por tópico">
+          <span class="chip-placeholder">Carregando tópicos…</span>
+        </div>
+      </section>
+
+      <form class="filters-bar" id="filtros-form" autocomplete="off">
+        <div class="filter-search-row">
+          <label class="sr-only" for="filtro-q">Buscar eventos</label>
+          <input
+            type="search"
+            id="filtro-q"
+            name="q"
+            placeholder="Buscar por assunto, projeto, município ou termo..."
+            maxlength="200"
+          />
+          <button type="button" class="btn-ghost" id="btn-limpar-filtros">Limpar</button>
+        </div>
+
+        <div class="filter-selects-row">
+          <div class="field">
+            <label for="filtro-esfera">Esfera</label>
+            <select id="filtro-esfera" name="esfera">
+              <option value="">Todas</option>
+              <option value="FEDERAL">Federal</option>
+              <option value="ESTADUAL">Estadual</option>
+              <option value="MUNICIPAL">Municipal</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filtro-uf">UF / Território</label>
+            <select id="filtro-uf" name="uf">
+              <option value="">Todas as UFs</option>
+              <option value="BR">Brasil (Federal)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filtro-severidade">Severidade</label>
+            <select id="filtro-severidade" name="severidade">
+              <option value="">Todas</option>
+              <option value="CRITICA">Crítica</option>
+              <option value="ALTA">Alta</option>
+              <option value="MEDIA">Média</option>
+              <option value="BAIXA">Baixa</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="filtro-ordenar">Ordenar por</label>
+            <select id="filtro-ordenar" name="ordenar_por">
+              <option value="data_desc">Mais recentes</option>
+              <option value="severidade_desc">Maior severidade</option>
+              <option value="repercussao_desc">Maior repercussão</option>
+              <option value="relevancia_regional">Relevância regional</option>
+            </select>
+          </div>
+        </div>
+      </form>
+
+      <div class="feed-meta-bar">
+        <span id="feed-resumo" aria-live="polite">Carregando eventos…</span>
+        <div class="limit-control">
+          <label for="filtro-limit">Por página</label>
+          <select id="filtro-limit" name="limit">
+            <option value="10">10</option>
+            <option value="20" selected>20</option>
+            <option value="50">50</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="feed-list" id="eventos-lista" aria-live="polite"></div>
+
+      <nav class="pagination-bar" id="paginacao" aria-label="Paginação de eventos">
+        <button type="button" class="btn-secondary" id="btn-pag-anterior" disabled>
+          ← Anterior
+        </button>
+        <span class="pagination-info" id="paginacao-info">Página 1</span>
+        <button type="button" class="btn-secondary" id="btn-pag-proxima" disabled>
+          Próxima →
+        </button>
+      </nav>
+    </aside>
+  </main>
+
+  <div
+    class="modal-backdrop hidden"
+    id="evento-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-titulo"
+  >
+    <div class="modal-drawer">
+      <div class="modal-header">
+        <div class="modal-header-main">
+          <div class="modal-badges" id="modal-badges"></div>
+          <h2 id="modal-titulo">Carregando detalhe…</h2>
+          <p class="modal-subtitle" id="modal-subtitulo"></p>
+        </div>
+        <button
+          type="button"
+          class="btn-close"
+          id="btn-fechar-modal"
+          aria-label="Fechar detalhes do evento"
+        >
+          ×
+        </button>
+      </div>
+      <div class="modal-body" id="modal-conteudo"></div>
+    </div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
