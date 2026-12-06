@@ -6,6 +6,8 @@ padronização para o esquema canônico:
   - dim_localidade
   - fato_ato_legislativo
   - fato_votacao
+  - fato_votacao_proposicao
+  - fato_ato_tema
   - fato_alerta
 
 Persiste o banco analítico em data/gold/monitor.duckdb e exporta as tabelas
@@ -18,6 +20,7 @@ import argparse
 import json
 import logging
 import re
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -63,10 +66,18 @@ UFS_REFERENCIA: dict[str, tuple[str, str]] = {
 _RE_SIM = re.compile(r"Sim:\s*(\d+)", re.IGNORECASE)
 _RE_NAO = re.compile(r"N[ãa]o:\s*(\d+)", re.IGNORECASE)
 _RE_ABST = re.compile(r"Absten[çc][ãa]o:\s*(\d+)", re.IGNORECASE)
+_RE_SLUG_INVALIDO = re.compile(r"[^a-z0-9]+")
 
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _slugify(texto: str) -> str:
+    """Converte texto livre para slug ASCII minúsculo (sem acentos)."""
+    normalizado = unicodedata.normalize("NFKD", (texto or "").strip().lower())
+    sem_acentos = normalizado.encode("ascii", "ignore").decode("ascii")
+    return _RE_SLUG_INVALIDO.sub("-", sem_acentos).strip("-")
 
 
 def _safe_load_json(path: Path) -> Any:
@@ -77,7 +88,10 @@ def _safe_load_json(path: Path) -> Any:
         return None
 
 
-def _extrair_lista_registros(payload: Any, chaves_preferidas: tuple[str, ...] = ("dados", "gazettes")) -> list[dict[str, Any]]:
+def _extrair_lista_registros(
+    payload: Any,
+    chaves_preferidas: tuple[str, ...] = ("dados", "gazettes"),
+) -> list[dict[str, Any]]:
     """Normaliza payloads que podem ser lista pura ou objeto com envelope."""
     if isinstance(payload, list):
         return [item for item in payload if isinstance(item, dict)]
@@ -85,7 +99,6 @@ def _extrair_lista_registros(payload: Any, chaves_preferidas: tuple[str, ...] = 
         for chave in chaves_preferidas:
             if isinstance(payload.get(chave), list):
                 return [item for item in payload[chave] if isinstance(item, dict)]
-        # Fallback para envelopes aninhados (ex: Senado)
         for valor in payload.values():
             if isinstance(valor, list):
                 return [item for item in valor if isinstance(item, dict)]
@@ -119,6 +132,15 @@ def _normalizar_resultado_camara(aprovacao: Any, descricao: str) -> str:
     return "INDETERMINADO"
 
 
+def _extrair_id_uri(uri: Any) -> str:
+    if not uri:
+        return ""
+    texto = str(uri).strip().rstrip("/")
+    if "/" in texto:
+        return texto.rsplit("/", 1)[-1].strip()
+    return texto
+
+
 class DataNormalizer:
     """Orquestra a transformação Bronze -> Silver (Parquet) -> Gold (DuckDB)."""
 
@@ -142,7 +164,6 @@ class DataNormalizer:
     def _carregar_localidades(self) -> list[dict[str, Any]]:
         agora = _utc_now_iso()
         localidades: dict[str, dict[str, Any]] = {
-            # Registro canônico nacional para atos/votações federais
             "BR": {
                 "codigo_ibge": "BR",
                 "nome": "Brasil",
@@ -159,7 +180,6 @@ class DataNormalizer:
         ibge_dir = self.bronze_dir / "ibge"
         geojson_dir = ibge_dir / "geojson"
 
-        # 1. Catálogo de UFs (se coletado via --todas-ufs)
         catalogo_path = ibge_dir / "ufs_catalogo.json"
         if catalogo_path.exists():
             itens = _safe_load_json(catalogo_path) or []
@@ -179,7 +199,6 @@ class DataNormalizer:
                     "atualizado_em": agora,
                 }
 
-        # 2. Arquivos individuais de metadados (/metadados)
         metadados_dir = ibge_dir / "metadados"
         if metadados_dir.exists():
             for path in sorted(metadados_dir.glob("*_metadados.json")):
@@ -193,8 +212,6 @@ class DataNormalizer:
 
                 area_raw = (meta.get("area") or {}).get("dimensao")
                 area_km2 = float(area_raw) if area_raw is not None else None
-
-                # Tenta associar GeoJSON correspondente na Bronze
                 geojson_match = next(geojson_dir.glob(f"*_{cod}*.geojson"), None) if geojson_dir.exists() else None
 
                 existente = localidades.get(cod)
@@ -226,14 +243,15 @@ class DataNormalizer:
     # 2. fato_ato_legislativo (Câmara + Senado + Querido Diário + Estaduais)
     # ------------------------------------------------------------------
 
-    def _carregar_atos(self) -> list[dict[str, Any]]:
+    def _carregar_atos(self) -> dict[str, dict[str, Any]]:
         agora = _utc_now_iso()
         atos: dict[str, dict[str, Any]] = {}
 
         # A. Câmara dos Deputados (estáticos + incrementais)
-        camara_files = list((self.bronze_dir / "camara").rglob("proposicoes*.json")) if (self.bronze_dir / "camara").exists() else []
+        camara_dir = self.bronze_dir / "camara"
+        camara_files = list(camara_dir.rglob("proposicoes*.json")) if camara_dir.exists() else []
         for path in sorted(camara_files):
-            if any(x in path.name for x in ("Temas", "Autores")):
+            if any(x in path.name for x in ("Temas", "Autores")) or "temas" in path.parts:
                 continue
             payload = _safe_load_json(path)
             for item in _extrair_lista_registros(payload):
@@ -260,7 +278,7 @@ class DataNormalizer:
                     "atualizado_em": agora,
                 }
 
-        # B. Senado Federal (/processo)
+        # B. Senado Federal (/processo + complemento via /processo/{id})
         senado_dir = self.bronze_dir / "senado"
         if senado_dir.exists():
             for path in sorted(senado_dir.glob("processos*.json")):
@@ -295,6 +313,47 @@ class DataNormalizer:
                         "ementa": str(item.get("ementa") or "").strip(),
                         "situacao": item.get("tramitando") or item.get("situacao"),
                         "url_origem": item.get("urlDocumento") or f"https://www25.senado.leg.br/web/atividade/materias/-/materia/{id_origem}",
+                        "atualizado_em": agora,
+                    }
+
+            for path in sorted(senado_dir.rglob("processo_detalhe_*.json")):
+                item = _safe_load_json(path)
+                if not isinstance(item, dict):
+                    continue
+                id_origem = str(item.get("id") or item.get("codigoMateria") or "").strip()
+                if not id_origem:
+                    continue
+                ato_id = f"SENADO:{id_origem}"
+                conteudo = item.get("conteudo") if isinstance(item.get("conteudo"), dict) else {}
+                doc = item.get("documento") if isinstance(item.get("documento"), dict) else {}
+                ementa_det = str(
+                    conteudo.get("ementa")
+                    or item.get("ementa")
+                    or doc.get("ementa")
+                    or ""
+                ).strip()
+                data_pub = (doc.get("dataApresentacao") or item.get("dataInicioEfetivo") or "")[:10] or None
+                existente = atos.get(ato_id)
+                if existente:
+                    if not existente.get("ementa") and ementa_det:
+                        existente["ementa"] = ementa_det
+                    if not existente.get("data_publicacao") and data_pub:
+                        existente["data_publicacao"] = data_pub
+                else:
+                    atos[ato_id] = {
+                        "ato_id": ato_id,
+                        "id_origem": id_origem,
+                        "codigo_ibge": "BR",
+                        "esfera": "FEDERAL",
+                        "fonte": "SENADO",
+                        "casa_legislativa": "Senado Federal",
+                        "tipo_ato": str(item.get("sigla") or "PROCESSO"),
+                        "numero": str(item.get("numero")) if item.get("numero") is not None else None,
+                        "ano": int(item["ano"]) if str(item.get("ano", "")).isdigit() else None,
+                        "data_publicacao": data_pub,
+                        "ementa": ementa_det,
+                        "situacao": item.get("siglaSituacaoAtual") or item.get("tramitando"),
+                        "url_origem": f"https://www25.senado.leg.br/web/atividade/materias/-/materia/{id_origem}",
                         "atualizado_em": agora,
                     }
 
@@ -357,7 +416,7 @@ class DataNormalizer:
                         "atualizado_em": agora,
                     }
 
-        return list(atos.values())
+        return atos
 
     # ------------------------------------------------------------------
     # 3. fato_votacao (Câmara + Senado + Estaduais)
@@ -385,14 +444,12 @@ class DataNormalizer:
                     votacao_id = f"CAMARA:{raw_id}"
                     descricao = str(item.get("descricao") or "").strip()
 
-                    # Extrai placar explícito (arquivo estático) ou via regex na descrição (incremental)
                     v_sim = item.get("votosSim")
                     v_nao = item.get("votosNao")
                     v_outros = item.get("votosOutros")
                     if v_sim is None and v_nao is None:
                         v_sim, v_nao, v_outros = _parse_placar_descricao(descricao)
 
-                    # Preserva placar mais rico se já carregado do estático
                     anterior = votacoes.get(votacao_id)
                     if anterior:
                         if v_sim is None:
@@ -402,11 +459,10 @@ class DataNormalizer:
                         if v_outros is None:
                             v_outros = anterior["votos_outros"]
 
-                    # Identifica proposição relacionada (objeto explícito, última apresentação ou prefixo do ID)
                     prop_id = None
                     uri_prop = item.get("uriProposicaoObjeto") or (item.get("ultimaApresentacaoProposicao") or {}).get("uriProposicao")
                     if uri_prop and "/" in str(uri_prop):
-                        prop_id = f"CAMARA:{str(uri_prop).rstrip('/').split('/')[-1]}"
+                        prop_id = f"CAMARA:{_extrair_id_uri(uri_prop)}"
                     elif "-" in raw_id:
                         prop_id = f"CAMARA:{raw_id.split('-', 1)[0]}"
 
@@ -440,7 +496,7 @@ class DataNormalizer:
                     if not raw_id:
                         continue
                     votacao_id = f"SENADO:{raw_id}"
-                    cod_mat = item.get("codigoMateria") or item.get("idProcesso")
+                    cod_mat = item.get("idProcesso") or item.get("codigoMateria")
                     resultado = str(item.get("resultadoVotacao") or item.get("resultado") or "INDETERMINADO").upper()
                     aprovacao = 1 if resultado.startswith("A") else (0 if resultado.startswith("R") else None)
 
@@ -459,7 +515,7 @@ class DataNormalizer:
                         "votos_sim": item.get("totalVotosSim"),
                         "votos_nao": item.get("totalVotosNao"),
                         "votos_outros": item.get("totalVotosAbstencao"),
-                        "url_origem": f"https://legis.senado.leg.br/dadosabertos/votacao",
+                        "url_origem": "https://legis.senado.leg.br/dadosabertos/votacao",
                         "atualizado_em": agora,
                     }
 
@@ -499,7 +555,234 @@ class DataNormalizer:
         return list(votacoes.values())
 
     # ------------------------------------------------------------------
-    # 4. Carga no DuckDB (Gold) + Exportação Parquet (Silver)
+    # 4. fato_votacao_proposicao (N:N) + backfill de proposições votadas
+    # ------------------------------------------------------------------
+
+    def _carregar_votacoes_proposicoes(
+        self,
+        atos_index: dict[str, dict[str, Any]],
+        votacoes: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        agora = _utc_now_iso()
+        vinculos: dict[tuple[str, str], dict[str, Any]] = {}
+        votacoes_com_vinculo_oficial: set[str] = set()
+        atos_backfill = 0
+
+        camara_vp_dir = self.bronze_dir / "camara" / "estaticos" / "votacoesProposicoes"
+        if camara_vp_dir.exists():
+            for path in sorted(camara_vp_dir.glob("votacoesProposicoes*.json")):
+                payload = _safe_load_json(path)
+                for item in _extrair_lista_registros(payload):
+                    raw_vot_id = str(item.get("idVotacao") or "").strip()
+                    prop = item.get("proposicao_") or item.get("proposicao") or {}
+                    if not isinstance(prop, dict):
+                        prop = {}
+
+                    raw_prop_id = str(prop.get("id") or "").strip() or _extrair_id_uri(prop.get("uri"))
+                    if not raw_vot_id or not raw_prop_id:
+                        continue
+
+                    votacao_id = f"CAMARA:{raw_vot_id}"
+                    ato_id = f"CAMARA:{raw_prop_id}"
+                    descricao_efeito = str(item.get("descricao") or "").strip() or None
+
+                    chave = (votacao_id, ato_id)
+                    anterior = vinculos.get(chave)
+                    if anterior is None or (not anterior.get("descricao_efeito") and descricao_efeito):
+                        vinculos[chave] = {
+                            "votacao_id": votacao_id,
+                            "ato_id": ato_id,
+                            "descricao_efeito": descricao_efeito,
+                        }
+                    votacoes_com_vinculo_oficial.add(votacao_id)
+
+                    # Backfill em fato_ato_legislativo para proposições de anos anteriores votadas neste ano
+                    ementa = str(prop.get("ementa") or "").strip()
+                    existente = atos_index.get(ato_id)
+                    if existente is None:
+                        ano_raw = prop.get("ano")
+                        atos_index[ato_id] = {
+                            "ato_id": ato_id,
+                            "id_origem": raw_prop_id,
+                            "codigo_ibge": "BR",
+                            "esfera": "FEDERAL",
+                            "fonte": "CAMARA",
+                            "casa_legislativa": "Câmara dos Deputados",
+                            "tipo_ato": str(prop.get("siglaTipo") or "DESCONHECIDO"),
+                            "numero": str(prop.get("numero")) if prop.get("numero") is not None else None,
+                            "ano": int(ano_raw) if str(ano_raw or "").isdigit() else None,
+                            "data_publicacao": None,
+                            "ementa": ementa,
+                            "situacao": None,
+                            "url_origem": prop.get("uri"),
+                            "atualizado_em": agora,
+                        }
+                        atos_backfill += 1
+                    elif not existente.get("ementa") and ementa:
+                        existente["ementa"] = ementa
+
+        # Fallback: votações do Senado, Estaduais ou incrementais ainda fora de votacoesProposicoes
+        for vot in votacoes:
+            vot_id = vot["votacao_id"]
+            ato_id = vot.get("ato_id")
+            if ato_id and vot_id not in votacoes_com_vinculo_oficial:
+                vinculos.setdefault(
+                    (vot_id, ato_id),
+                    {
+                        "votacao_id": vot_id,
+                        "ato_id": ato_id,
+                        "descricao_efeito": None,
+                    },
+                )
+
+        if atos_backfill:
+            logger.info(
+                "Backfill de %d proposições históricas em fato_ato_legislativo via votacoesProposicoes",
+                atos_backfill,
+            )
+        return list(vinculos.values())
+
+    # ------------------------------------------------------------------
+    # 5. fato_ato_tema (Taxonomia oficial Câmara + Senado)
+    # ------------------------------------------------------------------
+
+    def _carregar_catalogo_temas_camara(self) -> dict[str, str]:
+        path = self.bronze_dir / "camara" / "referencias" / "temas.json"
+        if not path.exists():
+            return {}
+        payload = _safe_load_json(path)
+        catalogo: dict[str, str] = {}
+        for item in _extrair_lista_registros(payload):
+            cod = str(item.get("cod") or item.get("id") or "").strip()
+            nome = str(item.get("nome") or item.get("tema") or "").strip()
+            if cod and nome:
+                catalogo[cod] = nome
+        return catalogo
+
+    def _carregar_catalogo_assuntos_senado(self) -> dict[str, str]:
+        path = self.bronze_dir / "senado" / "referencias" / "assuntos.json"
+        if not path.exists():
+            return {}
+        payload = _safe_load_json(path)
+        catalogo: dict[str, str] = {}
+        for item in _extrair_lista_registros(payload):
+            cod = str(item.get("id") or item.get("codigo") or "").strip()
+            nome = str(item.get("assuntoEspecifico") or item.get("assuntoGeral") or "").strip()
+            if cod and nome:
+                catalogo[cod] = nome
+        return catalogo
+
+    def _carregar_temas_atos(self) -> list[dict[str, Any]]:
+        temas: dict[tuple[str, str, str], dict[str, Any]] = {}
+
+        def _registrar(
+            ato_id: str,
+            tema_codigo: str | None,
+            tema_nome: str,
+            origem: str,
+            relevancia: int | None = None,
+        ) -> None:
+            nome_limpo = tema_nome.strip()
+            slug = _slugify(nome_limpo)
+            if not ato_id or not nome_limpo or not slug:
+                return
+            chave = (ato_id, slug, origem)
+            atual = temas.get(chave)
+            if atual is None or (
+                relevancia is not None
+                and (atual["relevancia"] is None or relevancia > atual["relevancia"])
+            ):
+                temas[chave] = {
+                    "ato_id": ato_id,
+                    "tema_codigo": tema_codigo,
+                    "tema_nome": nome_limpo,
+                    "tema_slug": slug,
+                    "origem": origem,
+                    "relevancia": relevancia,
+                }
+
+        # A. Câmara: arquivos estáticos anuais (proposicoesTemas-*.json)
+        catalogo_camara = self._carregar_catalogo_temas_camara()
+        camara_temas_est = self.bronze_dir / "camara" / "estaticos" / "proposicoesTemas"
+        if camara_temas_est.exists():
+            for path in sorted(camara_temas_est.glob("proposicoesTemas*.json")):
+                payload = _safe_load_json(path)
+                for item in _extrair_lista_registros(payload):
+                    prop_id = (
+                        _extrair_id_uri(item.get("uriProposicao"))
+                        or str(item.get("idProposicao") or item.get("id") or "").strip()
+                    )
+                    if not prop_id:
+                        continue
+                    cod_raw = item.get("codTema")
+                    cod = str(cod_raw).strip() if cod_raw is not None else None
+                    nome = str(item.get("tema") or "").strip() or (catalogo_camara.get(cod, "") if cod else "")
+                    rel_raw = item.get("relevancia")
+                    relevancia = int(rel_raw) if str(rel_raw or "").lstrip("-").isdigit() else None
+                    _registrar(f"CAMARA:{prop_id}", cod, nome, "CAMARA_OFICIAL", relevancia)
+
+        # B. Câmara: temas incrementais sob demanda (/proposicoes/{id}/temas)
+        camara_temas_inc = self.bronze_dir / "camara" / "incremental" / "temas"
+        if camara_temas_inc.exists():
+            for path in sorted(camara_temas_inc.glob("proposicao_temas_*.json")):
+                payload = _safe_load_json(path)
+                if not isinstance(payload, dict):
+                    continue
+                prop_id = str(payload.get("proposicao_id") or "").strip()
+                if not prop_id:
+                    continue
+                for item in payload.get("temas") or payload.get("dados") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    cod_raw = item.get("codTema")
+                    cod = str(cod_raw).strip() if cod_raw is not None else None
+                    nome = str(item.get("tema") or "").strip() or (catalogo_camara.get(cod, "") if cod else "")
+                    rel_raw = item.get("relevancia")
+                    relevancia = int(rel_raw) if str(rel_raw or "").lstrip("-").isdigit() else None
+                    _registrar(f"CAMARA:{prop_id}", cod, nome, "CAMARA_OFICIAL", relevancia)
+
+        # C. Senado: classificações e assuntos em detalhes de processos (/processo/{id})
+        catalogo_senado = self._carregar_catalogo_assuntos_senado()
+        senado_dir = self.bronze_dir / "senado"
+        if senado_dir.exists():
+            for path in sorted(senado_dir.rglob("processo_detalhe_*.json")):
+                payload = _safe_load_json(path)
+                if not isinstance(payload, dict):
+                    continue
+                proc_id = str(payload.get("id") or payload.get("codigoMateria") or "").strip()
+                if not proc_id:
+                    continue
+                ato_id = f"SENADO:{proc_id}"
+
+                # 1. Classificações oficiais (/processo/{id} -> classificacoes)
+                for clf in payload.get("classificacoes") or []:
+                    if not isinstance(clf, dict):
+                        continue
+                    cod_raw = clf.get("codigo")
+                    cod = str(cod_raw).strip() if cod_raw is not None else None
+                    nome = str(clf.get("descricao") or "").strip()
+                    if nome:
+                        _registrar(ato_id, cod, nome, "SENADO_OFICIAL")
+
+                # 2. Assuntos explícitos (caso retornados em outros processos)
+                assuntos_raw = payload.get("assuntos")
+                if isinstance(assuntos_raw, list):
+                    for ass in assuntos_raw:
+                        if not isinstance(ass, dict):
+                            continue
+                        cod_raw = ass.get("id") or ass.get("codigo")
+                        cod = str(cod_raw).strip() if cod_raw is not None else None
+                        nome = (
+                            str(ass.get("assuntoEspecifico") or ass.get("assuntoGeral") or ass.get("descricao") or "").strip()
+                            or (catalogo_senado.get(cod, "") if cod else "")
+                        )
+                        if nome:
+                            _registrar(ato_id, cod, nome, "SENADO_OFICIAL")
+
+        return list(temas.values())
+
+    # ------------------------------------------------------------------
+    # 6. Carga no DuckDB (Gold) + Exportação Parquet (Silver)
     # ------------------------------------------------------------------
 
     def _criar_esquema(self, con: duckdb.DuckDBPyConnection) -> None:
@@ -553,6 +836,23 @@ class DataNormalizer:
                 atualizado_em TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS fato_votacao_proposicao (
+                votacao_id VARCHAR NOT NULL,
+                ato_id VARCHAR NOT NULL,
+                descricao_efeito VARCHAR,
+                PRIMARY KEY (votacao_id, ato_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS fato_ato_tema (
+                ato_id VARCHAR NOT NULL,
+                tema_codigo VARCHAR,
+                tema_nome VARCHAR NOT NULL,
+                tema_slug VARCHAR NOT NULL,
+                origem VARCHAR NOT NULL,
+                relevancia INTEGER,
+                PRIMARY KEY (ato_id, tema_slug, origem)
+            );
+
             CREATE TABLE IF NOT EXISTS fato_alerta (
                 alerta_id VARCHAR PRIMARY KEY,
                 ato_id VARCHAR,
@@ -568,29 +868,59 @@ class DataNormalizer:
             """
         )
 
+    def _inserir_lote(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        tabela: str,
+        colunas: list[str],
+        registros: list[dict[str, Any]],
+    ) -> None:
+        if not registros:
+            return
+        cols_sql = ", ".join(colunas)
+        try:
+            import pyarrow as pa
+
+            col_arrays = {c: [r.get(c) for r in registros] for c in colunas}
+            arrow_tbl = pa.table(col_arrays)
+            con.register("_tmp_batch", arrow_tbl)
+            try:
+                con.execute(f"INSERT INTO {tabela} ({cols_sql}) SELECT {cols_sql} FROM _tmp_batch")
+            finally:
+                con.unregister("_tmp_batch")
+        except Exception as exc:
+            logger.debug("Fallback para executemany em %s (%s)", tabela, exc)
+            placeholders = ", ".join(["?"] * len(colunas))
+            linhas = [tuple(r.get(c) for c in colunas) for r in registros]
+            con.executemany(f"INSERT INTO {tabela} ({cols_sql}) VALUES ({placeholders})", linhas)
+
     def _recarregar_tabela(
         self,
         con: duckdb.DuckDBPyConnection,
         tabela: str,
         colunas: list[str],
         registros: list[dict[str, Any]],
+        where_delete: str | None = None,
     ) -> int:
-        con.execute(f"DELETE FROM {tabela}")
-        if registros:
-            placeholders = ", ".join(["?"] * len(colunas))
-            cols_sql = ", ".join(colunas)
-            linhas = [tuple(r.get(c) for c in colunas) for r in registros]
-            con.executemany(f"INSERT INTO {tabela} ({cols_sql}) VALUES ({placeholders})", linhas)
+        if where_delete:
+            con.execute(f"DELETE FROM {tabela} WHERE {where_delete}")
+        else:
+            con.execute(f"DELETE FROM {tabela}")
+
+        self._inserir_lote(con, tabela, colunas, registros)
 
         parquet_path = self.silver_dir / f"{tabela}.parquet"
         con.execute(f"COPY {tabela} TO '{parquet_path.as_posix()}' (FORMAT PARQUET)")
-        return len(registros)
+        return int(con.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0])
 
     def executar(self) -> dict[str, int]:
         """Executa normalização completa da camada Bronze para Silver e Gold."""
         localidades = self._carregar_localidades()
-        atos = self._carregar_atos()
+        atos_index = self._carregar_atos()
         votacoes = self._carregar_votacoes()
+        votacoes_proposicoes = self._carregar_votacoes_proposicoes(atos_index, votacoes)
+        atos = list(atos_index.values())
+        temas_atos = self._carregar_temas_atos()
 
         with duckdb.connect(str(self.gold_db_path)) as con:
             self._criar_esquema(con)
@@ -655,7 +985,31 @@ class DataNormalizer:
                 ],
                 votacoes,
             )
-            # Exporta fato_alerta (preserva alertas já gerados pelo motor)
+            n_vp = self._recarregar_tabela(
+                con,
+                "fato_votacao_proposicao",
+                [
+                    "votacao_id",
+                    "ato_id",
+                    "descricao_efeito",
+                ],
+                votacoes_proposicoes,
+            )
+            n_temas = self._recarregar_tabela(
+                con,
+                "fato_ato_tema",
+                [
+                    "ato_id",
+                    "tema_codigo",
+                    "tema_nome",
+                    "tema_slug",
+                    "origem",
+                    "relevancia",
+                ],
+                temas_atos,
+                where_delete="origem IN ('CAMARA_OFICIAL', 'SENADO_OFICIAL')",
+            )
+
             alerta_parquet = self.silver_dir / "fato_alerta.parquet"
             con.execute(f"COPY fato_alerta TO '{alerta_parquet.as_posix()}' (FORMAT PARQUET)")
             n_alertas = con.execute("SELECT COUNT(*) FROM fato_alerta").fetchone()[0]
@@ -664,6 +1018,8 @@ class DataNormalizer:
             "dim_localidade": n_loc,
             "fato_ato_legislativo": n_atos,
             "fato_votacao": n_vot,
+            "fato_votacao_proposicao": n_vp,
+            "fato_ato_tema": n_temas,
             "fato_alerta": int(n_alertas),
         }
         logger.info("Normalização concluída | Gold=%s | Resumo=%s", self.gold_db_path, resumo)
