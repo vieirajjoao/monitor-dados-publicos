@@ -29,6 +29,7 @@ from src.api.dependencies import (
     carregar_app_settings,
     carregar_mapa_geojson,
 )
+from src.api.routers import eventos_router, topicos_router
 from src.api.schemas import ContagensGold, HealthResponse
 
 logger = logging.getLogger("api.main")
@@ -209,6 +210,9 @@ def create_app(settings_path: Path | str | None = None) -> FastAPI:
         tags=["Saúde"],
         summary="Diagnóstico operacional da API e da camada Gold",
     )
+
+    fastapi_app.include_router(eventos_router, prefix="/api/v1")
+    fastapi_app.include_router(topicos_router, prefix="/api/v1")
 
     return fastapi_app
 
