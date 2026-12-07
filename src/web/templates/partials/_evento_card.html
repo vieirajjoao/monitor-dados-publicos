@@ -1,0 +1,66 @@
+{% set impacto_label = evento.severidade | label_impacto %}
+{% set impacto_classe = evento.severidade | classe_impacto %}
+{% set estagio_label = evento.estagio_evento | label_estagio %}
+{% set estagio_classe = evento.estagio_evento | classe_estagio %}
+{% set esfera_label = evento.esfera | label_esfera %}
+{% set origem_segura = evento.url_origem | safe_url %}
+{% set evento_href = "/eventos/" ~ (evento.evento_id | urlencode_path) %}
+
+<article class="evento-card">
+  {# 1. Contexto imediato: atenção, estágio, Casa/esfera e data relativa #}
+  <header class="evento-card__meta">
+    <div class="evento-card__badges">
+      <span class="badge badge--{{ impacto_classe }}">{{ impacto_label }}</span>
+      <span class="badge badge--{{ estagio_classe }}">{{ estagio_label }}</span>
+      <span class="badge badge--esfera">{{ evento.casa_legislativa or esfera_label }}</span>
+    </div>
+
+    <div class="evento-card__contexto">
+      {% if evento.localidade_nome %}
+      <span>{{ evento.localidade_nome }}{% if evento.sigla_uf and evento.sigla_uf != "BR" %} ({{ evento.sigla_uf }}){% endif %}</span>
+      <span class="evento-card__separador" aria-hidden="true">·</span>
+      {% endif %}
+      <time{% if evento.data_evento %} datetime="{{ evento.data_evento }}"{% endif %}>
+        {{ evento.data_evento | data_relativa }}
+      </time>
+    </div>
+  </header>
+
+  {# 2. Título amigável escaneável #}
+  <h3 class="evento-card__titulo">
+    <a href="{{ evento_href }}">{{ evento.titulo_amigavel }}</a>
+  </h3>
+
+  {# 3. Resumo em linguagem cidadã #}
+  {% if evento.resumo_cidadao %}
+  <p class="evento-card__resumo">{{ evento.resumo_cidadao }}</p>
+  {% endif %}
+
+  {# Placar visual quando houver dados de votação #}
+  {% if evento.placar %}
+    {% with placar=evento.placar %}
+      {% include "partials/_placar_barra.html" %}
+    {% endwith %}
+  {% endif %}
+
+  {# 4. Tópicos e ações de leitura / fonte oficial #}
+  <footer class="evento-card__rodape">
+    <div class="evento-card__topicos" aria-label="Temas relacionados">
+      {% for topico in (evento.topicos or [])[:3] %}
+      <span class="tag-topico">{{ topico }}</span>
+      {% endfor %}
+    </div>
+
+    <div class="evento-card__acoes">
+      <a href="{{ evento_href }}">Ver detalhes</a>
+      {% if origem_segura %}
+      <a
+        class="evento-card__link-oficial"
+        href="{{ origem_segura }}"
+        target="_blank"
+        rel="noopener noreferrer"
+      >Fonte oficial ↗</a>
+      {% endif %}
+    </div>
+  </footer>
+</article>

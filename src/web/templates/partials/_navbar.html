@@ -1,0 +1,41 @@
+{% set ativo = pagina_ativa | default("") %}
+<header class="site-header">
+  <div class="container navbar">
+    <a class="navbar__brand" href="/">
+      <span class="navbar__brand-mark" aria-hidden="true">M</span>
+      <span>Monitor de Dados Públicos</span>
+    </a>
+
+    <nav class="navbar__nav" aria-label="Navegação principal">
+      <a
+        class="navbar__link{% if ativo == 'inicio' %} is-active{% endif %}"
+        href="/"
+        {% if ativo == 'inicio' %}aria-current="page"{% endif %}
+      >Início</a>
+      <a
+        class="navbar__link{% if ativo == 'explorar' %} is-active{% endif %}"
+        href="/explorar"
+        {% if ativo == 'explorar' %}aria-current="page"{% endif %}
+      >Explorar</a>
+      <a
+        class="navbar__link{% if ativo == 'casas' %} is-active{% endif %}"
+        href="/casas"
+        {% if ativo == 'casas' %}aria-current="page"{% endif %}
+      >Casas</a>
+      <a
+        class="navbar__link{% if ativo == 'mapa' %} is-active{% endif %}"
+        href="/mapa"
+        {% if ativo == 'mapa' %}aria-current="page"{% endif %}
+      >Mapa</a>
+      <a
+        class="navbar__link{% if ativo == 'api' %} is-active{% endif %}"
+        href="/docs"
+        {% if ativo == 'api' %}aria-current="page"{% endif %}
+      >API</a>
+    </nav>
+
+    <div class="navbar__actions">
+      <theme-toggle></theme-toggle>
+    </div>
+  </div>
+</header>

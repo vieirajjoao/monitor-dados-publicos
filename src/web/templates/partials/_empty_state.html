@@ -1,0 +1,20 @@
+<section class="empty-state" role="status" aria-live="polite">
+  <div class="empty-state__icone" aria-hidden="true">○</div>
+  <h3 class="empty-state__titulo">
+    {{ empty_titulo | default("Nenhum evento encontrado") }}
+  </h3>
+  <p class="empty-state__descricao">
+    {{ empty_descricao | default("Tente ajustar os filtros ou ampliar a busca para encontrar outras decisões legislativas.") }}
+  </p>
+  {% if empty_acao_url %}
+  <a
+    class="btn btn--secondary"
+    href="{{ empty_acao_url }}"
+    {% if hx_target %}
+    hx-get="{{ empty_acao_url }}"
+    hx-target="{{ hx_target }}"
+    hx-push-url="true"
+    {% endif %}
+  >{{ empty_acao_label | default("Limpar filtros") }}</a>
+  {% endif %}
+</section>
