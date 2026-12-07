@@ -279,7 +279,154 @@ def test_vw_eventos_acessiveis_banco_vazio_e_benchmark(tmp_path: Path) -> None:
     assert resumo.total_eventos == 0
     assert resumo.eventos_votacao == 0
     assert resumo.eventos_ato == 0
+    assert resumo.eventos_pauta == 0
 
     bench = benchmark_consultas_view(db_path)
     assert len(bench) == 3
     assert all(item["tempo_ms"] >= 0.0 for item in bench)
+
+
+@pytest.mark.unit
+def test_vw_eventos_acessiveis_pautas_enriquecimento_canceladas_e_banco_legado(
+    tmp_path: Path,
+) -> None:
+    db_path = tmp_path / "monitor_pautas.duckdb"
+    _criar_banco_cenario(db_path)
+
+    with duckdb.connect(str(db_path)) as con:
+        con.executemany(
+            """
+            INSERT INTO fato_pauta_legislativa (
+                pauta_id, fonte, esfera, casa_legislativa, codigo_ibge, orgao,
+                ato_id, rotulo_proposicao, titulo_item, ementa_item,
+                data_prevista, hora_prevista, situacao, url_origem, atualizado_em
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                # 1) Pauta vinculada a CAMARA:1001 (enriquecida com glossário e tópicos)
+                (
+                    "CAMARA:7001:1001",
+                    "CAMARA",
+                    "FEDERAL",
+                    "Câmara dos Deputados",
+                    "BR",
+                    "PLEN",
+                    "CAMARA:1001",
+                    "PL 100/2026",
+                    "Votação do PL 100/2026",
+                    "Amplia a distribuição de medicamentos no SUS.",
+                    "2026-12-10",
+                    "14:00",
+                    "Convocada",
+                    "https://dadosabertos.camara.leg.br/api/v2/eventos/7001",
+                    "2026-12-07T00:00:00",
+                ),
+                # 2) Pauta do Senado sem ato_id (valida COALESCE e casa canônica)
+                (
+                    "SENADO:2026-12-11:900:ITEM-1",
+                    "SENADO",
+                    "FEDERAL",
+                    "Senado Federal",
+                    "BR",
+                    "SF",
+                    None,
+                    "PEC 12/2026",
+                    "Debate sobre reforma tributária",
+                    "Altera regras de arrecadação federativa.",
+                    "2026-12-11",
+                    "16:00",
+                    "Prevista",
+                    "https://www25.senado.leg.br/web/atividade/sessao-plenaria",
+                    "2026-12-07T00:00:00",
+                ),
+                # 3) Reunião cancelada: NÃO deve entrar na vw_eventos_acessiveis
+                (
+                    "CAMARA:7002:CANCELADA",
+                    "CAMARA",
+                    "FEDERAL",
+                    "Câmara dos Deputados",
+                    "BR",
+                    "CCJC",
+                    None,
+                    "PL 999/2026",
+                    "Reunião cancelada",
+                    "Não deve ser exibida como Em pauta.",
+                    "2026-12-12",
+                    "10:00",
+                    "Cancelada pela presidência",
+                    "https://dadosabertos.camara.leg.br/api/v2/eventos/7002",
+                    "2026-12-07T00:00:00",
+                ),
+            ],
+        )
+
+    resumo = atualizar_views_gold(gold_db_path=db_path)
+    # 1 votação + 1 ato municipal + 2 pautas ativas (cancelada filtrada) = 4 eventos
+    assert resumo.total_eventos == 4
+    assert resumo.eventos_votacao == 1
+    assert resumo.eventos_ato == 1
+    assert resumo.eventos_pauta == 2
+
+    with duckdb.connect(str(db_path), read_only=True) as con:
+        pauta_enriq = con.execute(
+            """
+            SELECT
+                tipo_evento, estagio_evento, ato_id, casa_legislativa, casa_slug,
+                titulo_amigavel, resumo_cidadao, topicos_slugs, notas_glossario,
+                typeof(data_evento)
+            FROM vw_eventos_acessiveis
+            WHERE evento_id = 'PAUTA:CAMARA:7001:1001'
+            """
+        ).fetchone()
+        assert pauta_enriq is not None
+        assert pauta_enriq[0] == "PAUTA"
+        assert pauta_enriq[1] == "PAUTADO"
+        assert pauta_enriq[2] == "CAMARA:1001"
+        assert pauta_enriq[3] == "Câmara dos Deputados"
+        assert pauta_enriq[4] == "camara-dos-deputados"
+        assert pauta_enriq[5] == "Mais medicamentos gratuitos no SUS (PL 100/2026)"
+        assert "rede pública" in pauta_enriq[6]
+        assert "saude" in pauta_enriq[7]
+        assert len(json.loads(pauta_enriq[8])) == 1
+        assert pauta_enriq[9] == "DATE"
+
+        pauta_senado = con.execute(
+            """
+            SELECT
+                tipo_evento, estagio_evento, ato_id, casa_legislativa, casa_slug,
+                rotulo_oficial, titulo_amigavel, resumo_cidadao, notas_glossario
+            FROM vw_eventos_acessiveis
+            WHERE evento_id = 'PAUTA:SENADO:2026-12-11:900:ITEM-1'
+            """
+        ).fetchone()
+        assert pauta_senado is not None
+        assert pauta_senado[0] == "PAUTA"
+        assert pauta_senado[1] == "PAUTADO"
+        assert pauta_senado[2] is None
+        assert pauta_senado[3] == "Senado Federal"
+        assert pauta_senado[4] == "senado-federal"
+        assert pauta_senado[5] == "PEC 12/2026"
+        assert pauta_senado[6] == "Debate sobre reforma tributária"
+        assert "arrecadação" in pauta_senado[7]
+        assert json.loads(pauta_senado[8]) == []
+
+        cancelada = con.execute(
+            "SELECT COUNT(*) FROM vw_eventos_acessiveis WHERE evento_id = 'PAUTA:CAMARA:7002:CANCELADA'"
+        ).fetchone()
+        assert cancelada == (0,)
+
+        # Abertura concorrente read_only=True
+        with duckdb.connect(str(db_path), read_only=True) as con2:
+            assert con2.execute("SELECT COUNT(*) FROM vw_eventos_acessiveis").fetchone() == (4,)
+
+    # Banco legado sem tabela fato_pauta_legislativa: atualizar_views_gold deve criar sem falhar
+    db_legado = tmp_path / "legado.duckdb"
+    with duckdb.connect(str(db_legado)) as con:
+        con.execute("CREATE TABLE fato_ato_legislativo (ato_id VARCHAR PRIMARY KEY)")
+    # Recria em banco legado vazio (sem fato_pauta_legislativa previamente criada)
+    db_legado_limpo = tmp_path / "legado_limpo.duckdb"
+    with duckdb.connect(str(db_legado_limpo)) as con:
+        con.execute("CREATE TABLE controle_legado (id INTEGER)")
+    resumo_legado = atualizar_views_gold(gold_db_path=db_legado_limpo)
+    assert resumo_legado.eventos_pauta == 0
+    assert resumo_legado.total_eventos == 0

@@ -2,6 +2,7 @@
 
 Cria e mantém a view unificada `vw_eventos_acessiveis`, consolidando:
   - fato_votacao + fato_votacao_proposicao + fato_ato_legislativo
+  - fato_pauta_legislativa (pautas futuras de Câmara e Senado)
   - fato_alerta (agregado por evento com maior severidade)
   - fato_ato_enriquecimento (linguagem simples, palavras-chave e glossário)
   - fato_ato_tema (tópicos oficiais e categorias do motor de alertas)
@@ -35,6 +36,7 @@ class ResumoViewsGold(BaseModel):
     total_eventos: int = Field(..., ge=0)
     eventos_votacao: int = Field(..., ge=0)
     eventos_ato: int = Field(..., ge=0)
+    eventos_pauta: int = Field(default=0, ge=0)
     eventos_com_alerta: int = Field(..., ge=0)
     eventos_com_enriquecimento: int = Field(..., ge=0)
     tempo_criacao_ms: float = Field(..., ge=0.0)
@@ -136,6 +138,24 @@ CREATE TABLE IF NOT EXISTS fato_ato_enriquecimento (
     notas_glossario JSON,
     modelo_llm VARCHAR,
     gerado_em TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS fato_pauta_legislativa (
+    pauta_id VARCHAR PRIMARY KEY,
+    fonte VARCHAR,
+    esfera VARCHAR,
+    casa_legislativa VARCHAR,
+    codigo_ibge VARCHAR,
+    orgao VARCHAR,
+    ato_id VARCHAR,
+    rotulo_proposicao VARCHAR,
+    titulo_item VARCHAR,
+    ementa_item VARCHAR,
+    data_prevista DATE,
+    hora_prevista VARCHAR,
+    situacao VARCHAR,
+    url_origem VARCHAR,
+    atualizado_em TIMESTAMP
 );
 """
 
@@ -499,6 +519,113 @@ eventos_base AS (
     LEFT JOIN geo_por_entidade geo
         ON geo.entidade_tipo = 'ATO' AND geo.entidade_id = a.ato_id
     WHERE al.ato_id IS NOT NULL OR av.ato_id IS NULL
+
+    UNION ALL
+
+    -- 3. Eventos de pautas futuras (Câmara e Senado) com enriquecimento opcional via ato_id
+    SELECT
+        'PAUTA:' || p.pauta_id AS evento_id,
+        'PAUTA' AS tipo_evento,
+        p.ato_id AS ato_id,
+        CAST(NULL AS VARCHAR) AS votacao_id,
+        COALESCE(p.fonte, a.fonte) AS fonte,
+        COALESCE(p.esfera, a.esfera, 'FEDERAL') AS esfera,
+        COALESCE(
+            NULLIF(TRIM(p.casa_legislativa), ''),
+            NULLIF(TRIM(a.casa_legislativa), ''),
+            CASE
+                WHEN UPPER(COALESCE(p.fonte, a.fonte, '')) = 'CAMARA' THEN 'Câmara dos Deputados'
+                WHEN UPPER(COALESCE(p.fonte, a.fonte, '')) = 'SENADO' THEN 'Senado Federal'
+                ELSE COALESCE(p.fonte, a.fonte)
+            END
+        ) AS casa_legislativa,
+        p.orgao AS orgao,
+        COALESCE(
+            NULLIF(TRIM(p.rotulo_proposicao), ''),
+            CASE
+                WHEN a.tipo_ato IS NOT NULL AND a.numero IS NOT NULL AND a.ano IS NOT NULL
+                    THEN a.tipo_ato || ' ' || a.numero || '/' || CAST(a.ano AS VARCHAR)
+                WHEN a.tipo_ato IS NOT NULL AND a.numero IS NOT NULL
+                    THEN a.tipo_ato || ' ' || a.numero
+                WHEN a.tipo_ato IS NOT NULL
+                    THEN a.tipo_ato
+                ELSE p.pauta_id
+            END
+        ) AS rotulo_oficial,
+        a.tipo_ato AS tipo_ato,
+        a.numero AS numero,
+        a.ano AS ano,
+        COALESCE(CAST(p.data_prevista AS DATE), CAST(a.data_publicacao AS DATE)) AS data_evento,
+        COALESCE(
+            NULLIF(TRIM(e.titulo_amigavel), ''),
+            NULLIF(TRIM(p.titulo_item), ''),
+            CASE
+                WHEN COALESCE(TRIM(COALESCE(p.ementa_item, a.ementa)), '') <> '' THEN
+                    CASE
+                        WHEN NULLIF(TRIM(p.rotulo_proposicao), '') IS NOT NULL
+                            THEN TRIM(p.rotulo_proposicao) || ' — ' || LEFT(TRIM(COALESCE(p.ementa_item, a.ementa)), 90)
+                        ELSE LEFT(TRIM(COALESCE(p.ementa_item, a.ementa)), 110)
+                    END
+                ELSE COALESCE(NULLIF(TRIM(p.rotulo_proposicao), ''), p.pauta_id)
+            END
+        ) AS titulo_amigavel,
+        COALESCE(
+            NULLIF(TRIM(e.resumo_cidadao), ''),
+            NULLIF(TRIM(p.ementa_item), ''),
+            NULLIF(TRIM(a.ementa), ''),
+            NULLIF(TRIM(p.titulo_item), ''),
+            'Item previsto em pauta legislativa.'
+        ) AS resumo_cidadao,
+        COALESCE(NULLIF(TRIM(a.ementa), ''), NULLIF(TRIM(p.ementa_item), '')) AS ementa_oficial,
+        CAST(NULL AS VARCHAR) AS descricao_votacao,
+        CAST(NULL AS VARCHAR) AS descricao_efeito,
+        COALESCE(NULLIF(TRIM(p.situacao), ''), 'Prevista') AS resultado_votacao,
+        CAST(NULL AS INTEGER) AS votos_sim,
+        CAST(NULL AS INTEGER) AS votos_nao,
+        CAST(NULL AS INTEGER) AS votos_outros,
+        0::INTEGER AS total_votos,
+        al.severidade AS severidade,
+        COALESCE(al.peso_severidade, 0)::INTEGER AS peso_severidade,
+        COALESCE(al.total_alertas, 0)::INTEGER AS total_alertas,
+        COALESCE(al.categorias_alerta, []::VARCHAR[]) AS categorias_alerta,
+        COALESCE(al.palavras_alerta, []::VARCHAR[]) AS palavras_alerta,
+        al.trecho_alerta AS trecho_alerta,
+        COALESCE(t.topicos, []::VARCHAR[]) AS topicos,
+        COALESCE(t.topicos_slugs, []::VARCHAR[]) AS topicos_slugs,
+        COALESCE(e.palavras_chave, al.palavras_alerta, []::VARCHAR[]) AS palavras_chave,
+        COALESCE(e.notas_glossario, CAST('[]' AS JSON)) AS notas_glossario,
+        e.modelo_llm AS modelo_llm,
+        COALESCE(p.codigo_ibge, a.codigo_ibge, 'BR') AS codigo_ibge,
+        COALESCE(loc.nome, COALESCE(p.codigo_ibge, a.codigo_ibge, 'BR')) AS localidade_nome,
+        COALESCE(loc.sigla_uf, {_UF_CASE_EXPR.format(col="COALESCE(p.codigo_ibge, a.codigo_ibge, 'BR')")}) AS sigla_uf,
+        COALESCE(
+            geo.codigos_ibge_relacionados,
+            [COALESCE(p.codigo_ibge, a.codigo_ibge, 'BR')]
+        ) AS codigos_ibge_relacionados,
+        COALESCE(
+            geo.ufs_relacionadas,
+            CASE
+                WHEN COALESCE(loc.sigla_uf, {_UF_CASE_EXPR.format(col="COALESCE(p.codigo_ibge, a.codigo_ibge, 'BR')")}) IS NOT NULL
+                    THEN [COALESCE(loc.sigla_uf, {_UF_CASE_EXPR.format(col="COALESCE(p.codigo_ibge, a.codigo_ibge, 'BR')")})]
+                ELSE []::VARCHAR[]
+            END
+        ) AS ufs_relacionadas,
+        CASE
+            WHEN COALESCE(p.esfera, a.esfera, 'FEDERAL') IN ('ESTADUAL', 'MUNICIPAL') THEN 2
+            WHEN COALESCE(geo.possui_mencao_regional, FALSE) THEN 1
+            ELSE 0
+        END::INTEGER AS relevancia_regional,
+        (COALESCE(al.total_alertas, 0) * 25)::INTEGER AS repercussao_score,
+        COALESCE(p.url_origem, a.url_origem) AS url_origem
+    FROM fato_pauta_legislativa p
+    LEFT JOIN fato_ato_legislativo a ON a.ato_id = p.ato_id
+    LEFT JOIN fato_ato_enriquecimento e ON e.ato_id = p.ato_id
+    LEFT JOIN temas_por_ato t ON t.ato_id = p.ato_id
+    LEFT JOIN alertas_ato al ON al.ato_id = p.ato_id
+    LEFT JOIN dim_localidade loc ON loc.codigo_ibge = COALESCE(p.codigo_ibge, a.codigo_ibge, 'BR')
+    LEFT JOIN geo_por_entidade geo
+        ON geo.entidade_tipo = 'ATO' AND geo.entidade_id = p.ato_id
+    WHERE LOWER(TRIM(COALESCE(p.situacao, ''))) NOT LIKE 'cancelad%'
 )
 SELECT
     *,
@@ -570,6 +697,7 @@ def atualizar_views_gold(
                 COUNT(*)::INTEGER AS total_eventos,
                 COUNT(*) FILTER (WHERE tipo_evento = 'VOTACAO')::INTEGER AS eventos_votacao,
                 COUNT(*) FILTER (WHERE tipo_evento = 'ATO')::INTEGER AS eventos_ato,
+                COUNT(*) FILTER (WHERE tipo_evento = 'PAUTA')::INTEGER AS eventos_pauta,
                 COUNT(*) FILTER (WHERE total_alertas > 0)::INTEGER AS eventos_com_alerta,
                 COUNT(*) FILTER (WHERE notas_glossario IS NOT NULL AND CAST(notas_glossario AS VARCHAR) <> '[]')::INTEGER AS eventos_com_enriquecimento
             FROM vw_eventos_acessiveis
@@ -582,8 +710,9 @@ def atualizar_views_gold(
         total_eventos=int(stats[0]),
         eventos_votacao=int(stats[1]),
         eventos_ato=int(stats[2]),
-        eventos_com_alerta=int(stats[3]),
-        eventos_com_enriquecimento=int(stats[4]),
+        eventos_pauta=int(stats[3]),
+        eventos_com_alerta=int(stats[4]),
+        eventos_com_enriquecimento=int(stats[5]),
         tempo_criacao_ms=elapsed_ms,
     )
     logger.info("View vw_eventos_acessiveis atualizada | %s", resumo.model_dump())

@@ -8,6 +8,7 @@ padronização para o esquema canônico:
   - fato_votacao
   - fato_votacao_proposicao
   - fato_ato_tema
+  - fato_pauta_legislativa
   - fato_alerta
 
 Persiste o banco analítico em data/gold/monitor.duckdb e exporta as tabelas
@@ -21,7 +22,7 @@ import json
 import logging
 import re
 import unicodedata
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +68,11 @@ _RE_SIM = re.compile(r"Sim:\s*(\d+)", re.IGNORECASE)
 _RE_NAO = re.compile(r"N[ãa]o:\s*(\d+)", re.IGNORECASE)
 _RE_ABST = re.compile(r"Absten[çc][ãa]o:\s*(\d+)", re.IGNORECASE)
 _RE_SLUG_INVALIDO = re.compile(r"[^a-z0-9]+")
+_RE_DATA_ISO = re.compile(r"(\d{4}-\d{2}-\d{2})")
+_RE_DATA_BR = re.compile(r"(\d{2})/(\d{2})/(\d{4})")
+_RE_DATA_COMPACTA = re.compile(r"^(\d{4})(\d{2})(\d{2})$")
+_RE_HORA = re.compile(r"(\d{2}:\d{2})")
+_RE_EVENTO_ID_ARQUIVO = re.compile(r"pauta_evento_(.+?)\.json$", re.IGNORECASE)
 
 
 def _utc_now_iso() -> str:
@@ -139,6 +145,124 @@ def _extrair_id_uri(uri: Any) -> str:
     if "/" in texto:
         return texto.rsplit("/", 1)[-1].strip()
     return texto
+
+
+def _eh_situacao_cancelada(situacao: Any) -> bool:
+    """Identifica situações canceladas que não devem aparecer como 'Em pauta'."""
+    texto = str(situacao or "").strip().lower()
+    return texto.startswith("cancelad")
+
+
+def _extrair_data_iso(valor: Any) -> str | None:
+    """Normaliza data (ISO, DD/MM/YYYY ou YYYYMMDD) para string YYYY-MM-DD válida."""
+    if not valor:
+        return None
+    texto = str(valor).strip()
+    if not texto:
+        return None
+
+    candidato: str | None = None
+    m_iso = _RE_DATA_ISO.search(texto)
+    if m_iso:
+        candidato = m_iso.group(1)
+    else:
+        m_br = _RE_DATA_BR.search(texto)
+        if m_br:
+            candidato = f"{m_br.group(3)}-{m_br.group(2)}-{m_br.group(1)}"
+        else:
+            m_comp = _RE_DATA_COMPACTA.match(texto)
+            if m_comp:
+                candidato = f"{m_comp.group(1)}-{m_comp.group(2)}-{m_comp.group(3)}"
+
+    if not candidato:
+        return None
+    try:
+        return date.fromisoformat(candidato).isoformat()
+    except ValueError:
+        return None
+
+
+def _extrair_hora(valor: Any) -> str | None:
+    """Extrai horário HH:MM de timestamp ISO ou string de hora."""
+    if not valor:
+        return None
+    texto = str(valor).strip()
+    if not texto:
+        return None
+    if "T" in texto:
+        texto = texto.split("T", 1)[1]
+    elif " " in texto and _RE_DATA_ISO.search(texto):
+        texto = texto.split(" ", 1)[1]
+    m = _RE_HORA.search(texto)
+    return m.group(1) if m else None
+
+
+def _como_lista_dicts(valor: Any) -> list[dict[str, Any]]:
+    """Converte dict único ou lista heterogênea (padrão XML->JSON) para list[dict]."""
+    if isinstance(valor, list):
+        return [item for item in valor if isinstance(item, dict)]
+    if isinstance(valor, dict):
+        return [valor]
+    return []
+
+
+def _extrair_sessoes_senado(payload: Any) -> list[dict[str, Any]]:
+    """Extrai sessões de payloads da agenda do Senado (PascalCase, camelCase ou lista)."""
+    if isinstance(payload, list):
+        dicts = [item for item in payload if isinstance(item, dict)]
+        if not dicts:
+            return []
+        chaves_materias = ("Materias", "materias", "ItensPauta", "itensPauta", "itens", "OrdemDoDia", "ordemDoDia")
+        if any(any(k in d for k in chaves_materias) for d in dicts):
+            return dicts
+        return [{"materias": dicts}]
+
+    if not isinstance(payload, dict):
+        return []
+
+    for raiz_chave in ("AgendaPlenario", "Agenda", "agendaPlenario", "agenda"):
+        raiz = payload.get(raiz_chave)
+        if isinstance(raiz, dict):
+            sessoes_container = raiz.get("Sessoes") or raiz.get("sessoes")
+            if isinstance(sessoes_container, dict):
+                return _como_lista_dicts(
+                    sessoes_container.get("Sessao") or sessoes_container.get("sessao")
+                )
+            if sessoes_container is not None:
+                return _como_lista_dicts(sessoes_container)
+            if any(k in raiz for k in ("Materias", "materias", "ItensPauta", "itens")):
+                return [raiz]
+        elif isinstance(raiz, list):
+            return _extrair_sessoes_senado(raiz)
+
+    sessoes_direto = payload.get("Sessoes") or payload.get("sessoes")
+    if isinstance(sessoes_direto, dict):
+        return _como_lista_dicts(sessoes_direto.get("Sessao") or sessoes_direto.get("sessao"))
+    if sessoes_direto is not None:
+        return _como_lista_dicts(sessoes_direto)
+
+    if any(k in payload for k in ("Materias", "materias", "ItensPauta", "itensPauta", "itens", "OrdemDoDia", "ordemDoDia")):
+        return [payload]
+
+    if "dados" in payload:
+        return _extrair_sessoes_senado(payload.get("dados"))
+
+    return []
+
+
+def _extrair_materias_sessao_senado(sessao: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extrai matérias de uma sessão da agenda do Senado lidando com dict único ou lista."""
+    for chave in ("Materias", "materias", "ItensPauta", "itensPauta", "itens", "OrdemDoDia", "ordemDoDia"):
+        bloco = sessao.get(chave)
+        if bloco is None:
+            continue
+        if isinstance(bloco, dict):
+            for subchave in ("Materia", "materia", "ItemPauta", "itemPauta", "Item", "item"):
+                if subchave in bloco:
+                    return _como_lista_dicts(bloco.get(subchave))
+            return [bloco]
+        return _como_lista_dicts(bloco)
+    return []
 
 
 class DataNormalizer:
@@ -782,6 +906,329 @@ class DataNormalizer:
         return list(temas.values())
 
     # ------------------------------------------------------------------
+    # 5.5. fato_pauta_legislativa (Câmara + Senado)
+    # ------------------------------------------------------------------
+
+    def _carregar_pautas(self) -> list[dict[str, Any]]:
+        agora = _utc_now_iso()
+        pautas: dict[str, dict[str, Any]] = {}
+
+        # A. Câmara dos Deputados: eventos_previstos_*.json + pauta_evento_*.json
+        camara_dir = self.bronze_dir / "camara"
+        if camara_dir.exists():
+            eventos_index: dict[str, dict[str, Any]] = {}
+            for path in sorted(camara_dir.glob("eventos_previstos_*.json")):
+                payload = _safe_load_json(path)
+                for ev in _extrair_lista_registros(payload):
+                    ev_id = str(ev.get("id") or "").strip()
+                    if not ev_id:
+                        continue
+
+                    orgao_nome: str | None = None
+                    orgaos = ev.get("orgaos")
+                    if isinstance(orgaos, list) and orgaos:
+                        primeiro = orgaos[0]
+                        if isinstance(primeiro, dict):
+                            orgao_nome = (
+                                str(
+                                    primeiro.get("sigla")
+                                    or primeiro.get("apelido")
+                                    or primeiro.get("nome")
+                                    or ""
+                                ).strip()
+                                or None
+                            )
+                    if not orgao_nome:
+                        orgao_nome = str(ev.get("siglaOrgao") or ev.get("orgao") or "").strip() or None
+
+                    dt_inicio = ev.get("dataHoraInicio") or ev.get("dataInicio")
+                    eventos_index[ev_id] = {
+                        "data_prevista": _extrair_data_iso(dt_inicio),
+                        "hora_prevista": _extrair_hora(dt_inicio),
+                        "orgao": orgao_nome,
+                        "situacao": str(ev.get("situacao") or "").strip() or None,
+                        "descricao": str(ev.get("descricao") or ev.get("descricaoTipo") or "").strip() or None,
+                        "url_origem": ev.get("uri") or ev.get("urlRegistro"),
+                    }
+
+            for path in sorted(camara_dir.glob("pauta_evento_*.json")):
+                payload = _safe_load_json(path)
+                if payload is None:
+                    continue
+                ev_id = ""
+                if isinstance(payload, dict) and payload.get("evento_id") is not None:
+                    ev_id = str(payload.get("evento_id")).strip()
+                if not ev_id:
+                    m_id = _RE_EVENTO_ID_ARQUIVO.search(path.name)
+                    ev_id = m_id.group(1).strip() if m_id else path.stem
+                if not ev_id:
+                    continue
+
+                ev_meta = eventos_index.get(ev_id, {})
+                ev_situacao = ev_meta.get("situacao")
+                if _eh_situacao_cancelada(ev_situacao):
+                    continue
+
+                for idx, item in enumerate(_extrair_lista_registros(payload), start=1):
+                    item_situacao = str(item.get("situacaoItem") or item.get("situacao") or "").strip() or None
+                    if _eh_situacao_cancelada(item_situacao):
+                        continue
+
+                    prop = item.get("proposicao_") or item.get("proposicao") or {}
+                    if not isinstance(prop, dict):
+                        prop = {}
+
+                    raw_prop_id = str(prop.get("id") or "").strip() or _extrair_id_uri(prop.get("uri"))
+                    ato_id = f"CAMARA:{raw_prop_id}" if raw_prop_id else None
+
+                    ordem_raw = item.get("ordem")
+                    ordem = str(ordem_raw).strip() if ordem_raw is not None and str(ordem_raw).strip() else str(idx)
+                    pauta_id = (
+                        f"CAMARA:{ev_id}:{raw_prop_id}"
+                        if raw_prop_id
+                        else f"CAMARA:{ev_id}:ITEM-{ordem}"
+                    )
+
+                    sigla_tipo = str(prop.get("siglaTipo") or "").strip()
+                    numero_prop = str(prop.get("numero")).strip() if prop.get("numero") is not None else ""
+                    ano_prop = str(prop.get("ano")).strip() if prop.get("ano") is not None else ""
+                    if sigla_tipo and numero_prop and ano_prop:
+                        rotulo_prop: str | None = f"{sigla_tipo} {numero_prop}/{ano_prop}"
+                    elif sigla_tipo and numero_prop:
+                        rotulo_prop = f"{sigla_tipo} {numero_prop}"
+                    elif sigla_tipo:
+                        rotulo_prop = sigla_tipo
+                    else:
+                        rotulo_prop = str(item.get("titulo") or "").strip() or None
+
+                    titulo_item = (
+                        str(item.get("titulo") or "").strip()
+                        or rotulo_prop
+                        or ev_meta.get("descricao")
+                        or f"Item {ordem} da pauta"
+                    )
+                    ementa_item = (
+                        str(prop.get("ementa") or item.get("ementa") or "").strip() or None
+                    )
+                    situacao = item_situacao or ev_situacao or "Prevista"
+                    data_prevista = ev_meta.get("data_prevista") or _extrair_data_iso(
+                        item.get("dataHoraInicio") or item.get("data")
+                    )
+                    hora_prevista = ev_meta.get("hora_prevista") or _extrair_hora(
+                        item.get("dataHoraInicio")
+                    )
+                    orgao = ev_meta.get("orgao") or str(item.get("siglaOrgao") or "").strip() or None
+                    url_origem = prop.get("uri") or item.get("uriVotacao") or ev_meta.get("url_origem")
+
+                    pautas[pauta_id] = {
+                        "pauta_id": pauta_id,
+                        "fonte": "CAMARA",
+                        "esfera": "FEDERAL",
+                        "casa_legislativa": "Câmara dos Deputados",
+                        "codigo_ibge": "BR",
+                        "orgao": orgao,
+                        "ato_id": ato_id,
+                        "rotulo_proposicao": rotulo_prop,
+                        "titulo_item": titulo_item,
+                        "ementa_item": ementa_item,
+                        "data_prevista": data_prevista,
+                        "hora_prevista": hora_prevista,
+                        "situacao": situacao,
+                        "url_origem": str(url_origem).strip() if url_origem else None,
+                        "atualizado_em": agora,
+                    }
+
+        # B. Senado Federal: agenda_plenario_*.json
+        senado_dir = self.bronze_dir / "senado"
+        if senado_dir.exists():
+            for path in sorted(senado_dir.glob("agenda_plenario_*.json")):
+                payload = _safe_load_json(path)
+                if payload is None:
+                    continue
+                data_arquivo = _extrair_data_iso(path.name)
+
+                for sessao_idx, sessao in enumerate(_extrair_sessoes_senado(payload), start=1):
+                    sessao_situacao = (
+                        str(
+                            sessao.get("Situacao")
+                            or sessao.get("situacao")
+                            or sessao.get("Status")
+                            or sessao.get("status")
+                            or ""
+                        ).strip()
+                        or None
+                    )
+                    if _eh_situacao_cancelada(sessao_situacao):
+                        continue
+
+                    sessao_id = (
+                        str(
+                            sessao.get("CodigoSessao")
+                            or sessao.get("codigoSessao")
+                            or sessao.get("NumeroSessao")
+                            or sessao.get("numeroSessao")
+                            or sessao.get("numero")
+                            or sessao_idx
+                        ).strip()
+                        or str(sessao_idx)
+                    )
+                    sessao_data = _extrair_data_iso(
+                        sessao.get("DataSessao")
+                        or sessao.get("dataSessao")
+                        or sessao.get("Data")
+                        or sessao.get("data")
+                    ) or data_arquivo
+                    sessao_hora = _extrair_hora(
+                        sessao.get("HoraInicio")
+                        or sessao.get("horaInicio")
+                        or sessao.get("HoraSessao")
+                        or sessao.get("hora")
+                        or sessao.get("DataSessao")
+                        or sessao.get("dataSessao")
+                    )
+                    sessao_orgao = (
+                        str(
+                            sessao.get("Orgao")
+                            or sessao.get("orgao")
+                            or sessao.get("SiglaCasa")
+                            or sessao.get("siglaCasa")
+                            or sessao.get("NomeCasa")
+                            or "SF"
+                        ).strip()
+                        or "SF"
+                    )
+
+                    for seq, mat in enumerate(_extrair_materias_sessao_senado(sessao), start=1):
+                        mat_situacao = (
+                            str(
+                                mat.get("Situacao")
+                                or mat.get("situacao")
+                                or mat.get("Resultado")
+                                or mat.get("resultado")
+                                or ""
+                            ).strip()
+                            or None
+                        )
+                        if _eh_situacao_cancelada(mat_situacao):
+                            continue
+
+                        ident_mat = mat.get("IdentificacaoMateria")
+                        if not isinstance(ident_mat, dict):
+                            ident_mat = {}
+
+                        cod_raw = (
+                            mat.get("CodigoProcesso")
+                            or mat.get("codigoProcesso")
+                            or mat.get("idProcesso")
+                            or mat.get("CodigoMateria")
+                            or mat.get("codigoMateria")
+                            or ident_mat.get("CodigoMateria")
+                            or mat.get("id")
+                        )
+                        cod_str = str(cod_raw).strip() if cod_raw is not None else ""
+                        ato_id = f"SENADO:{cod_str}" if cod_str else None
+
+                        rotulo_raw = (
+                            mat.get("Identificacao")
+                            or mat.get("identificacao")
+                            or mat.get("DescricaoIdentificacaoMateria")
+                            or ident_mat.get("DescricaoIdentificacaoMateria")
+                        )
+                        if rotulo_raw and str(rotulo_raw).strip():
+                            rotulo_prop = str(rotulo_raw).strip()
+                        else:
+                            sigla_m = str(
+                                mat.get("SiglaSubtipoMateria")
+                                or mat.get("SiglaMateria")
+                                or mat.get("sigla")
+                                or ident_mat.get("SiglaSubtipoMateria")
+                                or ""
+                            ).strip()
+                            num_m = str(
+                                mat.get("NumeroMateria")
+                                or mat.get("numero")
+                                or ident_mat.get("NumeroMateria")
+                                or ""
+                            ).strip()
+                            ano_m = str(
+                                mat.get("AnoMateria")
+                                or mat.get("ano")
+                                or ident_mat.get("AnoMateria")
+                                or ""
+                            ).strip()
+                            if sigla_m and num_m and ano_m:
+                                rotulo_prop = f"{sigla_m} {num_m}/{ano_m}"
+                            elif sigla_m and num_m:
+                                rotulo_prop = f"{sigla_m} {num_m}"
+                            elif sigla_m:
+                                rotulo_prop = sigla_m
+                            else:
+                                rotulo_prop = None
+
+                        ementa_item = (
+                            str(
+                                mat.get("Ementa")
+                                or mat.get("ementa")
+                                or mat.get("EmentaMateria")
+                                or mat.get("ementaMateria")
+                                or ""
+                            ).strip()
+                            or None
+                        )
+                        titulo_item = (
+                            str(
+                                mat.get("Titulo")
+                                or mat.get("titulo")
+                                or rotulo_prop
+                                or mat.get("Descricao")
+                                or mat.get("descricao")
+                                or ""
+                            ).strip()
+                            or f"Item {seq} da pauta do Senado"
+                        )
+                        data_prevista = (
+                            _extrair_data_iso(mat.get("DataSessao") or mat.get("dataSessao"))
+                            or sessao_data
+                        )
+                        hora_prevista = (
+                            _extrair_hora(mat.get("HoraInicio") or mat.get("horaInicio"))
+                            or sessao_hora
+                        )
+                        situacao = mat_situacao or sessao_situacao or "Prevista"
+                        url_origem = (
+                            mat.get("UrlDocumento")
+                            or mat.get("urlDocumento")
+                            or mat.get("url")
+                            or (
+                                f"https://www25.senado.leg.br/web/atividade/materias/-/materia/{cod_str}"
+                                if cod_str
+                                else "https://www25.senado.leg.br/web/atividade/sessao-plenaria"
+                            )
+                        )
+                        data_chave = data_prevista or data_arquivo or "sem-data"
+                        pauta_id = f"SENADO:{data_chave}:{sessao_id}:{cod_str or f'ITEM-{seq}'}"
+
+                        pautas[pauta_id] = {
+                            "pauta_id": pauta_id,
+                            "fonte": "SENADO",
+                            "esfera": "FEDERAL",
+                            "casa_legislativa": "Senado Federal",
+                            "codigo_ibge": "BR",
+                            "orgao": sessao_orgao,
+                            "ato_id": ato_id,
+                            "rotulo_proposicao": rotulo_prop,
+                            "titulo_item": titulo_item,
+                            "ementa_item": ementa_item,
+                            "data_prevista": data_prevista,
+                            "hora_prevista": hora_prevista,
+                            "situacao": situacao,
+                            "url_origem": str(url_origem).strip() if url_origem else None,
+                            "atualizado_em": agora,
+                        }
+
+        return list(pautas.values())
+
+    # ------------------------------------------------------------------
     # 6. Carga no DuckDB (Gold) + Exportação Parquet (Silver)
     # ------------------------------------------------------------------
 
@@ -853,6 +1300,24 @@ class DataNormalizer:
                 PRIMARY KEY (ato_id, tema_slug, origem)
             );
 
+            CREATE TABLE IF NOT EXISTS fato_pauta_legislativa (
+                pauta_id VARCHAR PRIMARY KEY,
+                fonte VARCHAR,
+                esfera VARCHAR,
+                casa_legislativa VARCHAR,
+                codigo_ibge VARCHAR,
+                orgao VARCHAR,
+                ato_id VARCHAR,
+                rotulo_proposicao VARCHAR,
+                titulo_item VARCHAR,
+                ementa_item VARCHAR,
+                data_prevista DATE,
+                hora_prevista VARCHAR,
+                situacao VARCHAR,
+                url_origem VARCHAR,
+                atualizado_em TIMESTAMP
+            );
+
             CREATE TABLE IF NOT EXISTS fato_alerta (
                 alerta_id VARCHAR PRIMARY KEY,
                 ato_id VARCHAR,
@@ -921,6 +1386,7 @@ class DataNormalizer:
         votacoes_proposicoes = self._carregar_votacoes_proposicoes(atos_index, votacoes)
         atos = list(atos_index.values())
         temas_atos = self._carregar_temas_atos()
+        pautas = self._carregar_pautas()
 
         with duckdb.connect(str(self.gold_db_path)) as con:
             self._criar_esquema(con)
@@ -1009,6 +1475,28 @@ class DataNormalizer:
                 temas_atos,
                 where_delete="origem IN ('CAMARA_OFICIAL', 'SENADO_OFICIAL')",
             )
+            n_pautas = self._recarregar_tabela(
+                con,
+                "fato_pauta_legislativa",
+                [
+                    "pauta_id",
+                    "fonte",
+                    "esfera",
+                    "casa_legislativa",
+                    "codigo_ibge",
+                    "orgao",
+                    "ato_id",
+                    "rotulo_proposicao",
+                    "titulo_item",
+                    "ementa_item",
+                    "data_prevista",
+                    "hora_prevista",
+                    "situacao",
+                    "url_origem",
+                    "atualizado_em",
+                ],
+                pautas,
+            )
 
             alerta_parquet = self.silver_dir / "fato_alerta.parquet"
             con.execute(f"COPY fato_alerta TO '{alerta_parquet.as_posix()}' (FORMAT PARQUET)")
@@ -1020,6 +1508,7 @@ class DataNormalizer:
             "fato_votacao": n_vot,
             "fato_votacao_proposicao": n_vp,
             "fato_ato_tema": n_temas,
+            "fato_pauta_legislativa": n_pautas,
             "fato_alerta": int(n_alertas),
         }
         logger.info("Normalização concluída | Gold=%s | Resumo=%s", self.gold_db_path, resumo)

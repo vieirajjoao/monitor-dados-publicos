@@ -561,3 +561,131 @@ def test_casas_view_ausente_retorna_503_openapi_e_rotas_sincronas(tmp_path: Path
         assert not inspect.iscoroutinefunction(endpoint), (
             f"Rota '{path}' deve ser declarada como 'def' síncrona."
         )
+
+
+@pytest.mark.unit
+def test_listar_e_obter_casas_reflete_total_em_pauta_e_ignora_canceladas(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_path = _criar_duckdb_cenario_casas(tmp_path / "casas_pautas.duckdb")
+    with duckdb.connect(str(db_path)) as con:
+        con.executemany(
+            """
+            INSERT INTO fato_pauta_legislativa (
+                pauta_id, fonte, esfera, casa_legislativa, codigo_ibge, orgao,
+                ato_id, rotulo_proposicao, titulo_item, ementa_item,
+                data_prevista, hora_prevista, situacao, url_origem, atualizado_em
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    "CAMARA:7101:1",
+                    "CAMARA",
+                    "FEDERAL",
+                    "Câmara dos Deputados",
+                    "BR",
+                    "PLEN",
+                    "CAMARA:1",
+                    "PL 10/2026",
+                    "Pauta 1 da Câmara",
+                    "Discussão sobre SUS.",
+                    "2026-12-10",
+                    "14:00",
+                    "Convocada",
+                    "https://camara.example/evento/7101",
+                    "2026-12-07T00:00:00",
+                ),
+                (
+                    "CAMARA:7102:ITEM-1",
+                    "CAMARA",
+                    "FEDERAL",
+                    "Câmara dos Deputados",
+                    "BR",
+                    "CCJC",
+                    None,
+                    "PL 40/2026",
+                    "Pauta 2 da Câmara",
+                    "Discussão na CCJC.",
+                    "2026-12-09",
+                    "10:00",
+                    "Prevista",
+                    "https://camara.example/evento/7102",
+                    "2026-12-07T00:00:00",
+                ),
+                (
+                    "CAMARA:7103:CANCELADA",
+                    "CAMARA",
+                    "FEDERAL",
+                    "Câmara dos Deputados",
+                    "BR",
+                    "PLEN",
+                    None,
+                    "PL 99/2026",
+                    "Sessão cancelada da Câmara",
+                    "Não deve contar em total_em_pauta.",
+                    "2026-12-15",
+                    "15:00",
+                    "Cancelada",
+                    "https://camara.example/evento/7103",
+                    "2026-12-07T00:00:00",
+                ),
+                (
+                    "SENADO:2026-12-12:900:1",
+                    "SENADO",
+                    "FEDERAL",
+                    "Senado Federal",
+                    "BR",
+                    "SF",
+                    "SENADO:1",
+                    "PL 100/2026",
+                    "Pauta do Senado Federal",
+                    "Votação prevista em plenário.",
+                    "2026-12-12",
+                    "16:00",
+                    "Prevista",
+                    "https://senado.example/agenda/2026-12-12",
+                    "2026-12-07T00:00:00",
+                ),
+            ],
+        )
+
+    settings_path = _escrever_settings_teste(
+        tmp_path / "settings_casas_pautas.yaml",
+        duckdb_path=tmp_path / "nao_usado.duckdb",
+        geojson_path=tmp_path / "sem_geojson.geojson",
+    )
+    monkeypatch.setenv("MONITOR_SETTINGS_PATH", str(settings_path))
+    app.dependency_overrides[get_db] = _override_db_readonly(db_path)
+
+    with TestClient(app) as client:
+        resp = client.get("/api/v1/casas")
+        assert resp.status_code == 200
+        payload = CasasRespostaSchema.model_validate(resp.json())
+
+        # Nenhuma Casa duplicada; nomes canônicos preservados
+        assert payload.total_casas == 4
+        por_slug = {item.casa_slug: item for item in payload.itens}
+
+        camara = por_slug["camara-dos-deputados"]
+        assert camara.casa_legislativa == "Câmara dos Deputados"
+        assert camara.total_em_pauta == 2
+        assert camara.total_eventos == 5  # 3 originais + 2 pautas ativas (cancelada ignorada)
+        assert str(camara.ultimo_evento_em) == "2026-12-10"
+
+        senado = por_slug["senado-federal"]
+        assert senado.casa_legislativa == "Senado Federal"
+        assert senado.total_em_pauta == 1
+        assert senado.total_eventos == 3  # 2 originais + 1 pauta ativa
+        assert str(senado.ultimo_evento_em) == "2026-12-12"
+
+        # Detalhe individual da Casa também reflete total_em_pauta
+        resp_cam = client.get("/api/v1/casas/camara-dos-deputados")
+        assert resp_cam.status_code == 200
+        det_cam = CasaDetalheSchema.model_validate(resp_cam.json())
+        assert det_cam.total_em_pauta == 2
+
+        resp_sen = client.get("/api/v1/casas/senado-federal")
+        assert resp_sen.status_code == 200
+        det_sen = CasaDetalheSchema.model_validate(resp_sen.json())
+        assert det_sen.total_em_pauta == 1

@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field
 
 from src.alerts.engine import AlertEngine
 from src.ingestion.base_estadual import StateCollectorRegistry
-from src.ingestion.camara import CamaraCollector
+from src.ingestion.camara import CamaraCollector, _extrair_ids_eventos_previstos
 from src.ingestion.ibge_malhas import IBGEMalhasCollector, QualidadeMalha
 from src.ingestion.querido_diario import QueridoDiarioCollector
 from src.ingestion.senado import SenadoCollector
@@ -338,11 +338,18 @@ class PipelineOrchestrator:
         camara_cfg = fontes_cfg.get("camara") or {}
 
         janela_dias = int(camara_cfg.get("janela_incremental_dias", 7))
+        dias_futuros_pauta = int(camara_cfg.get("dias_futuros_pauta", 7))
+        limite_pautas_raw = camara_cfg.get("limite_pautas_eventos", 25)
+        limite_pautas_eventos = int(limite_pautas_raw) if limite_pautas_raw is not None else None
         siglas_tipo = [str(s) for s in (camara_cfg.get("siglas_tipo") or []) if str(s).strip()]
         delay_paginas = float(camara_cfg.get("delay_entre_paginas_s", 0.25))
 
         hoje = date.today()
         inicio = hoje - timedelta(days=janela_dias)
+
+        eventos_previstos_coletados = 0
+        pautas_eventos_coletadas = 0
+        pauta_itens_coletados = 0
 
         with CamaraCollector(
             bronze_dir=self.bronze_dir / "camara",
@@ -359,10 +366,34 @@ class PipelineOrchestrator:
                 data_fim=hoje,
             )
 
+            try:
+                res_eventos = collector.coletar_eventos_previstos(
+                    dias_futuros=dias_futuros_pauta,
+                )
+                eventos_previstos_coletados = res_eventos.registros_ou_bytes
+                evento_ids = _extrair_ids_eventos_previstos(Path(res_eventos.caminho_arquivo))
+                if evento_ids and (limite_pautas_eventos is None or limite_pautas_eventos > 0):
+                    res_pautas = collector.coletar_pautas_eventos_lote(
+                        evento_ids=evento_ids,
+                        limite=limite_pautas_eventos,
+                    )
+                    pautas_eventos_coletadas = len(res_pautas)
+                    pauta_itens_coletados = sum(r.registros_ou_bytes for r in res_pautas)
+            except Exception as exc:
+                logger.warning(
+                    "Falha isolada na coleta de pautas futuras da Câmara (%s: %s). "
+                    "Coletas de proposições e votações preservadas.",
+                    type(exc).__name__,
+                    exc,
+                )
+
         return {
             "temas_referencia": res_temas.registros_ou_bytes,
             "proposicoes_coletadas": res_prop.registros_ou_bytes,
             "votacoes_coletadas": res_vot.registros_ou_bytes,
+            "eventos_previstos_coletados": eventos_previstos_coletados,
+            "pautas_eventos_coletadas": pautas_eventos_coletadas,
+            "pauta_itens_coletados": pauta_itens_coletados,
             "janela_dias": janela_dias,
         }
 

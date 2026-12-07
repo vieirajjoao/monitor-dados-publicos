@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -143,6 +145,7 @@ def test_normalizer_unificacao_backfill_nn_temas_e_parquets(
         "fato_votacao.parquet",
         "fato_votacao_proposicao.parquet",
         "fato_ato_tema.parquet",
+        "fato_pauta_legislativa.parquet",
         "fato_alerta.parquet",
     ]
     with duckdb.connect(":memory:") as mem:
@@ -195,3 +198,234 @@ def test_normalizer_preserva_keyword_engine_e_fato_ato_enriquecimento(
 
     assert kw_count == 1
     assert enriq_row == ("Título preservado",)
+
+
+@pytest.mark.unit
+def test_normalizer_pautas_camara_senado_canceladas_e_parquet(
+    bronze_sample_dir: Path,
+    tmp_path: Path,
+) -> None:
+    camara_dir = bronze_sample_dir / "camara"
+    senado_dir = bronze_sample_dir / "senado"
+
+    # Eventos previstos da Câmara (1 ativo + 1 cancelado)
+    (camara_dir / "eventos_previstos_2026-04-20_a_2026-04-27.json").write_text(
+        json.dumps(
+            {
+                "fonte": "camara_api_v2",
+                "endpoint": "/eventos",
+                "dados": [
+                    {
+                        "id": 72001,
+                        "dataHoraInicio": "2026-04-22T14:30:00",
+                        "situacao": "Convocada",
+                        "descricao": "Sessão Deliberativa Extraordinária",
+                        "orgaos": [{"sigla": "PLEN", "nome": "Plenário"}],
+                        "uri": "https://dadosabertos.camara.leg.br/api/v2/eventos/72001",
+                    },
+                    {
+                        "id": 72002,
+                        "dataHoraInicio": "2026-04-23T10:00:00",
+                        "situacao": "Cancelada",
+                        "orgaos": [{"sigla": "CCJC"}],
+                        "uri": "https://dadosabertos.camara.leg.br/api/v2/eventos/72002",
+                    },
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    # Pauta do evento ativo: 1 item com proposição, 1 item sem proposição e 1 item cancelado
+    (camara_dir / "pauta_evento_72001.json").write_text(
+        json.dumps(
+            {
+                "evento_id": "72001",
+                "dados": [
+                    {
+                        "ordem": 1,
+                        "titulo": "Discussão do PL 100/2026",
+                        "situacaoItem": "Aguardando deliberação",
+                        "proposicao_": {
+                            "id": 2600100,
+                            "siglaTipo": "PL",
+                            "numero": 100,
+                            "ano": 2026,
+                            "ementa": "Amplia acesso a medicamentos no SUS.",
+                            "uri": "https://dadosabertos.camara.leg.br/api/v2/proposicoes/2600100",
+                        },
+                    },
+                    {
+                        "ordem": 2,
+                        "titulo": "Comunicações parlamentares de urgência",
+                    },
+                    {
+                        "ordem": 3,
+                        "titulo": "Item retirado/cancelado",
+                        "situacaoItem": "Cancelado pela presidência",
+                    },
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    # Pauta do evento cancelado: mesmo com item sem marcação cancelada, deve ser ignorada
+    (camara_dir / "pauta_evento_72002.json").write_text(
+        json.dumps(
+            {
+                "evento_id": "72002",
+                "dados": [
+                    {
+                        "ordem": 1,
+                        "titulo": "Item de reunião cancelada",
+                        "situacaoItem": "Pronto para pauta",
+                        "proposicao_": {"id": 2600200, "siglaTipo": "PEC", "numero": 10, "ano": 2026},
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    # Senado 1: formato XML->JSON com Sessao e Materia como dict único
+    (senado_dir / "agenda_plenario_2026-04-24.json").write_text(
+        json.dumps(
+            {
+                "AgendaPlenario": {
+                    "Sessoes": {
+                        "Sessao": {
+                            "CodigoSessao": "901",
+                            "DataSessao": "2026-04-24",
+                            "HoraInicio": "14:00",
+                            "SiglaCasa": "SF",
+                            "Materias": {
+                                "Materia": {
+                                    "CodigoProcesso": "80001",
+                                    "Identificacao": "PL 55/2026",
+                                    "Ementa": "Dispõe sobre mudanças climáticas e mineração sustentável.",
+                                }
+                            },
+                        }
+                    }
+                }
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    # Senado 2: Sessao e Materia como listas (incluindo 1 sessão cancelada)
+    (senado_dir / "agenda_plenario_2026-04-25.json").write_text(
+        json.dumps(
+            {
+                "AgendaPlenario": {
+                    "Sessoes": {
+                        "Sessao": [
+                            {
+                                "CodigoSessao": "902",
+                                "HoraInicio": "16:00",
+                                "Situacao": "Prevista",
+                                "Materias": {
+                                    "Materia": [
+                                        {
+                                            "CodigoMateria": "80002",
+                                            "SiglaSubtipoMateria": "PEC",
+                                            "NumeroMateria": "12",
+                                            "AnoMateria": "2026",
+                                            "Ementa": "Reforma administrativa federal.",
+                                        },
+                                        {
+                                            "Titulo": "Requerimento de urgência em plenário",
+                                            "Ementa": "Solicita tramitação urgente.",
+                                        },
+                                    ]
+                                },
+                            },
+                            {
+                                "CodigoSessao": "903",
+                                "Situacao": "Cancelada",
+                                "Materias": {
+                                    "Materia": [
+                                        {
+                                            "CodigoProcesso": "80999",
+                                            "Identificacao": "PL 999/2026",
+                                            "Ementa": "Sessão cancelada não deve entrar.",
+                                        }
+                                    ]
+                                },
+                            },
+                        ]
+                    }
+                }
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    silver_dir = tmp_path / "silver"
+    gold_db = tmp_path / "gold" / "monitor.duckdb"
+    resumo = DataNormalizer(bronze_sample_dir, silver_dir, gold_db).executar()
+
+    # 2 Câmara (com e sem proposição) + 3 Senado (1 do dia 24 + 2 do dia 25); cancelados filtrados
+    assert resumo["fato_pauta_legislativa"] == 5
+
+    with duckdb.connect(str(gold_db), read_only=True) as con:
+        rows = con.execute(
+            """
+            SELECT
+                pauta_id, fonte, casa_legislativa, orgao, ato_id,
+                rotulo_proposicao, data_prevista, hora_prevista, situacao
+            FROM fato_pauta_legislativa
+            ORDER BY pauta_id
+            """
+        ).fetchall()
+
+    por_id = {r[0]: r for r in rows}
+    assert set(por_id.keys()) == {
+        "CAMARA:72001:2600100",
+        "CAMARA:72001:ITEM-2",
+        "SENADO:2026-04-24:901:80001",
+        "SENADO:2026-04-25:902:80002",
+        "SENADO:2026-04-25:902:ITEM-2",
+    }
+
+    cam_prop = por_id["CAMARA:72001:2600100"]
+    assert cam_prop[1] == "CAMARA"
+    assert cam_prop[2] == "Câmara dos Deputados"
+    assert cam_prop[3] == "PLEN"
+    assert cam_prop[4] == "CAMARA:2600100"
+    assert cam_prop[5] == "PL 100/2026"
+    assert cam_prop[6] == date(2026, 4, 22)
+    assert cam_prop[7] == "14:30"
+    assert cam_prop[8] == "Aguardando deliberação"
+
+    cam_sem_prop = por_id["CAMARA:72001:ITEM-2"]
+    assert cam_sem_prop[4] is None
+    assert cam_sem_prop[6] == date(2026, 4, 22)
+
+    sen_unico = por_id["SENADO:2026-04-24:901:80001"]
+    assert sen_unico[1] == "SENADO"
+    assert sen_unico[2] == "Senado Federal"
+    assert sen_unico[4] == "SENADO:80001"
+    assert sen_unico[5] == "PL 55/2026"
+    assert sen_unico[6] == date(2026, 4, 24)
+    assert sen_unico[7] == "14:00"
+
+    sen_lista = por_id["SENADO:2026-04-25:902:80002"]
+    assert sen_lista[5] == "PEC 12/2026"
+    assert sen_lista[6] == date(2026, 4, 25)  # fallback da data do nome do arquivo
+
+    sen_sem_cod = por_id["SENADO:2026-04-25:902:ITEM-2"]
+    assert sen_sem_cod[4] is None
+
+    # Espelho Parquet na Silver consistente
+    pq_pauta = silver_dir / "fato_pauta_legislativa.parquet"
+    assert pq_pauta.exists()
+    with duckdb.connect(":memory:") as mem:
+        qtd_pq = mem.execute(f"SELECT COUNT(*) FROM read_parquet('{pq_pauta.as_posix()}')").fetchone()[0]
+        assert qtd_pq == 5

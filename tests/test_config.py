@@ -31,6 +31,8 @@ def test_settings_yaml_estrutura_valida() -> None:
         assert secao in data, f"Seção obrigatória ausente em settings.yaml: {secao}"
 
     assert data["paths"]["duckdb_path"].endswith(".duckdb")
+    assert data["fontes"]["camara"]["dias_futuros_pauta"] == 7
+    assert data["fontes"]["camara"]["limite_pautas_eventos"] == 25
     assert data["fontes"]["senado"]["max_rps"] < 10.0
     assert data["alertas"]["severidade_minima_notificacao"] in ORDEM_SEVERIDADE
     assert "latitude" in data["dashboard"]["centro_inicial"]
