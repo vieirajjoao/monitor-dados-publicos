@@ -42,6 +42,8 @@ fontes:
     ano_carga_historica: 2026
     formato_estatico: "json"
     janela_incremental_dias: 7
+    dias_futuros_pauta: 7
+    limite_pautas_eventos: 25
     siglas_tipo:
       - "PL"
       - "PLP"

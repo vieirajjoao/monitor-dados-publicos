@@ -23,7 +23,7 @@ OrdenacaoEventos = Literal[
     "repercussao_desc",
     "relevancia_regional",
 ]
-TipoEvento = Literal["VOTACAO", "ATO"]
+TipoEvento = Literal["VOTACAO", "ATO", "PAUTA"]
 StatusSaude = Literal["ok", "degraded"]
 
 UFS_VALIDAS: frozenset[str] = frozenset(

@@ -123,6 +123,7 @@ def _instalar_coletores_mock(
     monkeypatch: pytest.MonkeyPatch,
     *,
     falhar_fonte: str | None = None,
+    falhar_pautas_camara: bool = False,
     chamadas: list[str] | None = None,
 ) -> list[str]:
     """Substitui todos os coletores Bronze por fakes 100% offline."""
@@ -216,6 +217,40 @@ def _instalar_coletores_mock(
                 registros_ou_bytes=1,
                 caminho_arquivo="mock/votacoes.json",
             )
+
+        def coletar_eventos_previstos(self, **kwargs: Any) -> ResultadoColetaCamara:
+            registro.append("camara:eventos_previstos")
+            if falhar_pautas_camara:
+                raise RuntimeError("Endpoint /eventos indisponível")
+            bronze_dir = Path(self.kwargs.get("bronze_dir", "mock"))
+            bronze_dir.mkdir(parents=True, exist_ok=True)
+            arquivo = bronze_dir / "eventos_previstos_mock.json"
+            arquivo.write_text(
+                json.dumps({"dados": [{"id": 75001}, {"id": 75002}]}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            return ResultadoColetaCamara(
+                modo="incremental",
+                dataset="eventos_previstos",
+                registros_ou_bytes=2,
+                caminho_arquivo=str(arquivo),
+            )
+
+        def coletar_pautas_eventos_lote(
+            self,
+            evento_ids: list[int | str],
+            **kwargs: Any,
+        ) -> list[ResultadoColetaCamara]:
+            registro.append(f"camara:pautas_lote:{len(evento_ids)}")
+            return [
+                ResultadoColetaCamara(
+                    modo="incremental",
+                    dataset=f"pauta_evento_{eid}",
+                    registros_ou_bytes=2,
+                    caminho_arquivo=f"mock/pauta_evento_{eid}.json",
+                )
+                for eid in evento_ids
+            ]
 
     class FakeSenado:
         def __init__(self, **kwargs: Any) -> None:
@@ -345,8 +380,15 @@ def test_execucao_completa_com_coletores_mockados_e_troca_atomica(
     }
     assert "ibge:todas_ufs" in chamadas
     assert "camara:proposicoes" in chamadas
+    assert "camara:eventos_previstos" in chamadas
+    assert "camara:pautas_lote:2" in chamadas
     assert "senado:votacoes" in chamadas
     assert "querido_diario:diarios" in chamadas
+
+    detalhes_camara = next(item.detalhes for item in resumo.ingestao if item.fonte == "camara")
+    assert detalhes_camara["eventos_previstos_coletados"] == 2
+    assert detalhes_camara["pautas_eventos_coletadas"] == 2
+    assert detalhes_camara["pauta_itens_coletados"] == 4
 
     # Verifica sequência completa de transformação e views Gold
     for etapa in (
@@ -728,3 +770,86 @@ def test_cli_flags_e_saida_json_estruturada(
     payload_erro = json.loads(capsys.readouterr().out)
     assert payload_erro["status_geral"] == "falha"
     assert payload_erro["troca_atomica_realizada"] is False
+
+
+@pytest.mark.integration
+def test_isolamento_falha_pautas_camara_e_pular_ingestao_normaliza_pautas(
+    bronze_sample_dir: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings_path, silver_dir, _, gold_db = _criar_settings_teste(tmp_path, bronze_sample_dir)
+
+    # 1. Falha isolada na coleta de pautas da Câmara NÃO derruba a fonte `camara`
+    chamadas = _instalar_coletores_mock(monkeypatch, falhar_pautas_camara=True)
+    orchestrator = PipelineOrchestrator(settings_path=settings_path)
+    resumo_iso = orchestrator.executar(
+        fontes=["camara"],
+        offline=True,
+        sem_llm=True,
+    )
+    assert resumo_iso.status_geral == "sucesso"
+    assert resumo_iso.erros == []
+    assert "camara:proposicoes" in chamadas
+    assert "camara:votacoes" in chamadas
+    assert "camara:eventos_previstos" in chamadas
+    camara_res = resumo_iso.ingestao[0]
+    assert camara_res.status == "ok"
+    assert camara_res.detalhes["proposicoes_coletadas"] == 2
+    assert camara_res.detalhes["votacoes_coletadas"] == 1
+    assert camara_res.detalhes["eventos_previstos_coletados"] == 0
+    assert camara_res.detalhes["pautas_eventos_coletadas"] == 0
+    assert camara_res.detalhes["pauta_itens_coletados"] == 0
+
+    # 2. Com `--pular-ingestao`, pautas já presentes na Bronze são normalizadas normalmente
+    camara_bronze = bronze_sample_dir / "camara"
+    (camara_bronze / "eventos_previstos_2026-04-20_a_2026-04-27.json").write_text(
+        json.dumps(
+            {
+                "dados": [
+                    {
+                        "id": 79001,
+                        "dataHoraInicio": "2026-04-22T14:00:00",
+                        "situacao": "Convocada",
+                        "orgaos": [{"sigla": "PLEN"}],
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (camara_bronze / "pauta_evento_79001.json").write_text(
+        json.dumps(
+            {
+                "evento_id": "79001",
+                "dados": [
+                    {
+                        "ordem": 1,
+                        "titulo": "PL 100/2026 em pauta",
+                        "proposicao_": {"id": 2600100, "siglaTipo": "PL", "numero": 100, "ano": 2026},
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    chamadas.clear()
+    resumo_skip = orchestrator.executar(
+        pular_ingestao=True,
+        offline=True,
+        sem_llm=True,
+    )
+    assert resumo_skip.status_geral == "sucesso"
+    assert chamadas == []
+    assert resumo_skip.etapas["normalizer"].metricas["fato_pauta_legislativa"] == 1
+    assert resumo_skip.etapas["gold_views"].metricas["eventos_pauta"] == 1
+    assert (silver_dir / "fato_pauta_legislativa.parquet").exists()
+
+    with duckdb.connect(str(gold_db), read_only=True) as con:
+        pautados = con.execute(
+            "SELECT evento_id FROM vw_eventos_acessiveis WHERE estagio_evento = 'PAUTADO'"
+        ).fetchall()
+        assert pautados == [("PAUTA:CAMARA:79001:2600100",)]

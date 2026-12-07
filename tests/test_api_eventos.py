@@ -824,3 +824,130 @@ def test_view_ausente_retorna_503_em_eventos_e_topicos(tmp_path: Path) -> None:
         assert client.get("/api/v1/eventos").status_code == 503
         assert client.get("/api/v1/eventos/VOT:CAMARA:1001-7").status_code == 503
         assert client.get("/api/v1/topicos").status_code == 503
+
+
+@pytest.mark.unit
+def test_listar_e_obter_eventos_em_pauta_enriquecidos_e_filtro_canceladas(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_path = _criar_duckdb_cenario_eventos(tmp_path / "eventos_pauta.duckdb")
+    with duckdb.connect(str(db_path)) as con:
+        con.executemany(
+            """
+            INSERT INTO fato_pauta_legislativa (
+                pauta_id, fonte, esfera, casa_legislativa, codigo_ibge, orgao,
+                ato_id, rotulo_proposicao, titulo_item, ementa_item,
+                data_prevista, hora_prevista, situacao, url_origem, atualizado_em
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    "CAMARA:7001:1001",
+                    "CAMARA",
+                    "FEDERAL",
+                    "Câmara dos Deputados",
+                    "BR",
+                    "PLEN",
+                    "CAMARA:1001",
+                    "PL 100/2026",
+                    "Pauta do PL 100/2026",
+                    "Amplia a distribuição de medicamentos no SUS.",
+                    "2026-12-10",
+                    "14:00",
+                    "Convocada",
+                    "https://dadosabertos.camara.leg.br/api/v2/eventos/7001",
+                    "2026-12-07T00:00:00",
+                ),
+                (
+                    "SENADO:2026-12-11:900:ITEM-1",
+                    "SENADO",
+                    "FEDERAL",
+                    "Senado Federal",
+                    "BR",
+                    "SF",
+                    None,
+                    "PEC 12/2026",
+                    "Sessão deliberativa da PEC 12/2026",
+                    "Discute reforma tributária no Senado.",
+                    "2026-12-11",
+                    "16:00",
+                    "Prevista",
+                    "https://www25.senado.leg.br/web/atividade/sessao-plenaria",
+                    "2026-12-07T00:00:00",
+                ),
+                (
+                    "CAMARA:7002:CANCELADA",
+                    "CAMARA",
+                    "FEDERAL",
+                    "Câmara dos Deputados",
+                    "BR",
+                    "CCJC",
+                    None,
+                    "PL 888/2026",
+                    "Reunião cancelada",
+                    "Não deve aparecer em PAUTADO.",
+                    "2026-12-12",
+                    "09:00",
+                    "Cancelada",
+                    "https://dadosabertos.camara.leg.br/api/v2/eventos/7002",
+                    "2026-12-07T00:00:00",
+                ),
+            ],
+        )
+
+    settings_path = _escrever_settings_teste(
+        tmp_path / "settings_pauta.yaml",
+        duckdb_path=tmp_path / "nao_usado.duckdb",
+        geojson_path=tmp_path / "sem_geojson.geojson",
+    )
+    monkeypatch.setenv("MONITOR_SETTINGS_PATH", str(settings_path))
+    app.dependency_overrides[get_db] = _override_db_readonly(db_path)
+
+    with TestClient(app) as client:
+        # 1. Filtro estagio=PAUTADO e case-insensitive 'pautado'
+        resp_upper = client.get("/api/v1/eventos", params={"estagio": "PAUTADO"})
+        assert resp_upper.status_code == 200
+        dados = RespostaPaginada[EventoResumoSchema].model_validate(resp_upper.json())
+        assert dados.paginacao.total == 2
+        assert [item.evento_id for item in dados.itens] == [
+            "PAUTA:SENADO:2026-12-11:900:ITEM-1",
+            "PAUTA:CAMARA:7001:1001",
+        ]
+
+        resp_lower = client.get("/api/v1/eventos", params={"estagio": "pautado"})
+        assert resp_lower.status_code == 200
+        assert [i["evento_id"] for i in resp_lower.json()["itens"]] == [
+            "PAUTA:SENADO:2026-12-11:900:ITEM-1",
+            "PAUTA:CAMARA:7001:1001",
+        ]
+
+        por_id = {item.evento_id: item for item in dados.itens}
+        camara_pauta = por_id["PAUTA:CAMARA:7001:1001"]
+        assert camara_pauta.tipo_evento == "PAUTA"
+        assert camara_pauta.estagio_evento == "PAUTADO"
+        assert camara_pauta.placar is None
+        assert camara_pauta.casa_legislativa == "Câmara dos Deputados"
+        assert camara_pauta.casa_slug == "camara-dos-deputados"
+        assert camara_pauta.titulo_amigavel == "Mais medicamentos gratuitos no SUS (PL 100/2026)"
+        assert "saude" in camara_pauta.topicos_slugs
+
+        senado_pauta = por_id["PAUTA:SENADO:2026-12-11:900:ITEM-1"]
+        assert senado_pauta.tipo_evento == "PAUTA"
+        assert senado_pauta.estagio_evento == "PAUTADO"
+        assert senado_pauta.placar is None
+        assert senado_pauta.casa_legislativa == "Senado Federal"
+        assert senado_pauta.casa_slug == "senado-federal"
+
+        # 2. Detalhe de pauta enriquecida via ato_id
+        resp_det = client.get("/api/v1/eventos/PAUTA:CAMARA:7001:1001")
+        assert resp_det.status_code == 200
+        detalhe = EventoDetalheSchema.model_validate(resp_det.json())
+        assert detalhe.tipo_evento == "PAUTA"
+        assert detalhe.estagio_evento == "PAUTADO"
+        assert detalhe.placar is None
+        assert len(detalhe.notas_glossario) == 2
+
+        # 3. Reunião cancelada não exposta na API
+        resp_cancelada = client.get("/api/v1/eventos/PAUTA:CAMARA:7002:CANCELADA")
+        assert resp_cancelada.status_code == 404

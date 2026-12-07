@@ -485,6 +485,165 @@ class CamaraCollector:
         dest_path.write_text(json.dumps(detalhe, ensure_ascii=False, indent=2), encoding="utf-8")
         return detalhe
 
+    # ------------------------------------------------------------------
+    # 4. Pautas Futuras (Eventos Previstos e Itens de Pauta)
+    # ------------------------------------------------------------------
+
+    def coletar_eventos_previstos(
+        self,
+        dias_futuros: int = 7,
+        force_refresh: bool = False,
+        *,
+        data_referencia: date | None = None,
+        max_paginas: int | None = None,
+    ) -> ResultadoColetaCamara:
+        """Coleta eventos previstos da Câmara via GET /eventos na janela futura."""
+        if dias_futuros < 0:
+            raise ValueError("dias_futuros deve ser maior ou igual a zero.")
+
+        data_inicio = data_referencia or date.today()
+        data_fim = data_inicio + timedelta(days=dias_futuros)
+        dest_path = (
+            self.bronze_dir
+            / f"eventos_previstos_{data_inicio.isoformat()}_a_{data_fim.isoformat()}.json"
+        )
+
+        if dest_path.exists() and not force_refresh:
+            cached = json.loads(dest_path.read_text(encoding="utf-8"))
+            dados = cached.get("dados", cached) if isinstance(cached, dict) else cached
+            qtd = len(dados) if isinstance(dados, list) else 0
+            logger.info("Cache Bronze encontrado: %s (%d eventos previstos)", dest_path, qtd)
+            return ResultadoColetaCamara(
+                modo="incremental",
+                dataset="eventos_previstos",
+                registros_ou_bytes=qtd,
+                caminho_arquivo=str(dest_path),
+                cache_hit=True,
+            )
+
+        params: dict[str, Any] = {
+            "dataInicio": data_inicio.isoformat(),
+            "dataFim": data_fim.isoformat(),
+            "ordem": "ASC",
+            "ordenarPor": "dataHoraInicio",
+            "itens": 100,
+        }
+        registros = self._paginar_api("eventos", params=params, max_paginas=max_paginas)
+        dest_path.write_text(
+            json.dumps(
+                {
+                    "fonte": "camara_api_v2",
+                    "endpoint": "/eventos",
+                    "data_inicio": data_inicio.isoformat(),
+                    "data_fim": data_fim.isoformat(),
+                    "dados": registros,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        logger.info("Salvos %d eventos previstos em %s", len(registros), dest_path)
+        return ResultadoColetaCamara(
+            modo="incremental",
+            dataset="eventos_previstos",
+            registros_ou_bytes=len(registros),
+            caminho_arquivo=str(dest_path),
+            cache_hit=False,
+        )
+
+    def coletar_pauta_evento(
+        self,
+        evento_id: int | str,
+        force_refresh: bool = False,
+    ) -> ResultadoColetaCamara:
+        """Coleta itens da pauta de um evento via GET /eventos/{id}/pauta com cache Bronze."""
+        ev_id = str(evento_id).strip()
+        if not ev_id:
+            raise ValueError("evento_id não pode ser vazio.")
+
+        dest_path = self.bronze_dir / f"pauta_evento_{ev_id}.json"
+        if dest_path.exists() and not force_refresh:
+            cached = json.loads(dest_path.read_text(encoding="utf-8"))
+            dados = cached.get("dados", cached) if isinstance(cached, dict) else cached
+            qtd = len(dados) if isinstance(dados, list) else 0
+            return ResultadoColetaCamara(
+                modo="incremental",
+                dataset=f"pauta_evento_{ev_id}",
+                registros_ou_bytes=qtd,
+                caminho_arquivo=str(dest_path),
+                cache_hit=True,
+            )
+
+        url = f"{CAMARA_API_BASE_URL}/eventos/{ev_id}/pauta"
+        try:
+            payload = self._get_json(url)
+            dados = payload.get("dados") or []
+        except httpx.HTTPStatusError as exc:
+            if exc.response is not None and exc.response.status_code == 404:
+                logger.warning("Evento %s não retornou pauta (HTTP 404).", ev_id)
+                dados = []
+            else:
+                raise
+
+        if self.delay_entre_paginas > 0:
+            time.sleep(self.delay_entre_paginas)
+
+        dest_path.write_text(
+            json.dumps(
+                {
+                    "fonte": "camara_api_v2",
+                    "endpoint": f"/eventos/{ev_id}/pauta",
+                    "evento_id": ev_id,
+                    "dados": dados,
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        return ResultadoColetaCamara(
+            modo="incremental",
+            dataset=f"pauta_evento_{ev_id}",
+            registros_ou_bytes=len(dados),
+            caminho_arquivo=str(dest_path),
+            cache_hit=False,
+        )
+
+    def coletar_pautas_eventos_lote(
+        self,
+        evento_ids: list[int | str],
+        force_refresh: bool = False,
+        limite: int | None = None,
+    ) -> list[ResultadoColetaCamara]:
+        """Coleta pautas para um lote de eventos com deduplicação, limite e isolamento de falhas."""
+        unicos = list(dict.fromkeys(str(eid).strip() for eid in evento_ids if str(eid).strip()))
+        if limite is not None and limite >= 0:
+            unicos = unicos[:limite]
+
+        resultados: list[ResultadoColetaCamara] = []
+        baixados = 0
+        em_cache = 0
+
+        for ev_id in unicos:
+            try:
+                res = self.coletar_pauta_evento(ev_id, force_refresh=force_refresh)
+                resultados.append(res)
+                if res.cache_hit:
+                    em_cache += 1
+                else:
+                    baixados += 1
+            except Exception as exc:
+                logger.warning("Falha ao coletar pauta do evento %s: %s", ev_id, exc)
+
+        logger.info(
+            "Coleta de pautas em lote concluída | total=%d | baixados=%d | cache=%d",
+            len(resultados),
+            baixados,
+            em_cache,
+        )
+        return resultados
+
 
 def _extrair_ids_arquivo_proposicoes(caminho: Path) -> list[str]:
     """Extrai lista de IDs de um JSON incremental ou estático de proposições."""
@@ -496,6 +655,22 @@ def _extrair_ids_arquivo_proposicoes(caminho: Path) -> list[str]:
             if isinstance(item, dict) and item.get("id") is not None:
                 ids.append(str(item["id"]))
     return ids
+
+
+def _extrair_ids_eventos_previstos(caminho: Path) -> list[str]:
+    """Extrai lista deduplicada de IDs de um JSON de eventos previstos na Bronze."""
+    if not caminho.exists():
+        return []
+    payload = json.loads(caminho.read_text(encoding="utf-8"))
+    registros = payload.get("dados", []) if isinstance(payload, dict) else payload
+    ids: list[str] = []
+    if isinstance(registros, list):
+        for item in registros:
+            if isinstance(item, dict) and item.get("id") is not None:
+                ev_id = str(item["id"]).strip()
+                if ev_id:
+                    ids.append(ev_id)
+    return list(dict.fromkeys(ids))
 
 
 def _parse_args() -> argparse.Namespace:
