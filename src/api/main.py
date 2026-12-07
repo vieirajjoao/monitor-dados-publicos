@@ -31,7 +31,7 @@ from src.api.dependencies import (
     carregar_app_settings,
     carregar_mapa_geojson,
 )
-from src.api.routers import eventos_router, mapa_router, topicos_router
+from src.api.routers import casas_router, eventos_router, mapa_router, topicos_router
 from src.api.schemas import ContagensGold, HealthResponse
 
 logger = logging.getLogger("api.main")
@@ -64,6 +64,13 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "name": "Mapa",
         "description": (
             "Agregações territoriais e malhas GeoJSON enriquecidas por UF e município (Issue #9)."
+        ),
+    },
+    {
+        "name": "Casas",
+        "description": (
+            "Diretório e estatísticas agregadas por Casa Legislativa "
+            "(Câmara, Senado, Assembleias e Diários Oficiais — Issue #26)."
         ),
     },
 ]
@@ -227,6 +234,7 @@ def create_app(settings_path: Path | str | None = None) -> FastAPI:
     fastapi_app.include_router(eventos_router, prefix="/api/v1")
     fastapi_app.include_router(topicos_router, prefix="/api/v1")
     fastapi_app.include_router(mapa_router, prefix="/api/v1")
+    fastapi_app.include_router(casas_router, prefix="/api/v1")
 
     fastapi_app.add_api_route(
         "/",

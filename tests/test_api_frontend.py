@@ -285,5 +285,5 @@ def test_coexistencia_frontend_docs_health_e_api_v1(
 
     # OPENAPI_TAGS e schema preservados intactos (rota "/" fora do schema OpenAPI)
     spec = resp_openapi.json()
-    assert [tag["name"] for tag in spec["tags"]] == ["Saúde", "Eventos", "Tópicos", "Mapa"]
+    assert [tag["name"] for tag in spec["tags"]] == ["Saúde", "Eventos", "Tópicos", "Mapa", "Casas"]
     assert "/" not in spec["paths"]

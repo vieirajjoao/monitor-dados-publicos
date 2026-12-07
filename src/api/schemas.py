@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 SeveridadeAlerta = Literal["CRITICA", "ALTA", "MEDIA", "BAIXA"]
 EsferaLegislativa = Literal["FEDERAL", "ESTADUAL", "MUNICIPAL"]
+EstagioEvento = Literal["PAUTADO", "VOTADO", "EM_TRAMITACAO"]
 OrdenacaoEventos = Literal[
     "data_desc",
     "severidade_desc",
@@ -58,6 +59,7 @@ UFS_VALIDAS: frozenset[str] = frozenset(
     }
 )
 _CODIGO_IBGE_RE = re.compile(r"^(?:BR|\d{2}|\d{7})$")
+_RE_SLUG_INVALIDO = re.compile(r"[^a-z0-9]+")
 
 
 def _normalizar_uf_opcional(valor: object) -> object:
@@ -85,6 +87,22 @@ def _remover_acentos_lower(texto: str) -> str:
     """Remove sinais diacríticos (NFKD) e converte o texto para minúsculas."""
     nfkd = unicodedata.normalize("NFKD", texto)
     return "".join(ch for ch in nfkd if unicodedata.category(ch) != "Mn").lower()
+
+
+def normalizar_slug_ascii(texto: str) -> str | None:
+    """Converte texto livre para slug ASCII minúsculo determinístico (compatível com `casa_slug`)."""
+    sem_acentos = _remover_acentos_lower(texto.strip())
+    slug = _RE_SLUG_INVALIDO.sub("-", sem_acentos).strip("-")
+    return slug or None
+
+
+def _normalizar_slug_opcional(valor: object, campo: str) -> object:
+    """Normaliza parâmetro de slug opcional preservando `None` para entradas vazias."""
+    if valor is None:
+        return None
+    if not isinstance(valor, str):
+        raise ValueError(f"{campo} deve ser uma string.")
+    return normalizar_slug_ascii(valor)
 
 
 # ---------------------------------------------------------------------------
@@ -244,11 +262,13 @@ class EventoResumoSchema(BaseModel):
 
     evento_id: str
     tipo_evento: TipoEvento
+    estagio_evento: EstagioEvento | None = None
     ato_id: str | None = None
     votacao_id: str | None = None
     fonte: str | None = None
     esfera: str
     casa_legislativa: str | None = None
+    casa_slug: str | None = None
     orgao: str | None = None
     rotulo_oficial: str
     tipo_ato: str | None = None
@@ -339,6 +359,18 @@ class FiltrosEventosQuery(BaseModel):
         default=None,
         description="Severidade máxima de alerta associada (CRITICA, ALTA, MEDIA, BAIXA).",
     )
+    estagio: EstagioEvento | None = Field(
+        default=None,
+        description="Estágio de tramitação do evento (PAUTADO, VOTADO ou EM_TRAMITACAO).",
+    )
+    casa: str | None = Field(
+        default=None,
+        max_length=120,
+        description=(
+            "Slug da Casa Legislativa (ex.: camara-dos-deputados, senado-federal, "
+            "diario-oficial-uberlandia)."
+        ),
+    )
     data_inicio: date | None = Field(
         default=None,
         description="Data inicial inclusiva do evento (YYYY-MM-DD).",
@@ -413,6 +445,16 @@ class FiltrosEventosQuery(BaseModel):
     def _validar_severidade(cls, valor: object) -> object:
         return _normalizar_upper_se_str(valor)
 
+    @field_validator("estagio", mode="before")
+    @classmethod
+    def _validar_estagio(cls, valor: object) -> object:
+        return _normalizar_upper_se_str(valor)
+
+    @field_validator("casa", mode="before")
+    @classmethod
+    def _validar_casa(cls, valor: object) -> object:
+        return _normalizar_slug_opcional(valor, "casa")
+
     @field_validator("q", mode="before")
     @classmethod
     def _validar_q(cls, valor: object) -> object:
@@ -459,6 +501,69 @@ class FiltrosTopicosQuery(BaseModel):
     @classmethod
     def _validar_esfera(cls, valor: object) -> object:
         return _normalizar_upper_se_str(valor)
+
+
+# ---------------------------------------------------------------------------
+# Casas Legislativas (Issue #26 — diretório e agregados sobre vw_eventos_acessiveis)
+# ---------------------------------------------------------------------------
+
+
+class FiltrosCasasQuery(BaseModel):
+    """Parâmetros opcionais de filtro para `GET /api/v1/casas`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    esfera: EsferaLegislativa | None = Field(
+        default=None,
+        description="Esfera federativa canônica da Casa (FEDERAL, ESTADUAL ou MUNICIPAL).",
+    )
+    uf: str | None = Field(
+        default=None,
+        description="Sigla da UF canônica da Casa (ex.: MG, SP) ou BR.",
+    )
+
+    @field_validator("esfera", mode="before")
+    @classmethod
+    def _validar_esfera(cls, valor: object) -> object:
+        return _normalizar_upper_se_str(valor)
+
+    @field_validator("uf", mode="before")
+    @classmethod
+    def _validar_uf(cls, valor: object) -> object:
+        return _normalizar_uf_opcional(valor)
+
+
+class CasaResumoSchema(BaseModel):
+    """Resumo agregado de atividade legislativa de uma Casa."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    casa_slug: str
+    casa_legislativa: str
+    esfera: str
+    sigla_uf: str | None = None
+    total_eventos: int = Field(default=0, ge=0)
+    total_votacoes: int = Field(default=0, ge=0)
+    total_aprovados: int = Field(default=0, ge=0)
+    total_rejeitados: int = Field(default=0, ge=0)
+    total_em_tramitacao: int = Field(default=0, ge=0)
+    total_em_pauta: int = Field(default=0, ge=0)
+    total_alertas: int = Field(default=0, ge=0)
+    total_alertas_criticos: int = Field(default=0, ge=0)
+    ultimo_evento_em: date | None = None
+
+
+class CasaDetalheSchema(CasaResumoSchema):
+    """Perfil detalhado de uma Casa Legislativa incluindo seus principais tópicos."""
+
+    top_topicos: list[TopicoContagemSchema] = Field(default_factory=list)
+
+
+class CasasRespostaSchema(BaseModel):
+    """Lista agregada de Casas Legislativas disponíveis na camada Gold."""
+
+    total_casas: int = Field(..., ge=0)
+    itens: list[CasaResumoSchema] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

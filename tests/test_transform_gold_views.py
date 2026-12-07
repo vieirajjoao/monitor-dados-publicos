@@ -213,7 +213,7 @@ def test_vw_eventos_acessiveis_unificacao_deduplicacao_e_coalesce(tmp_path: Path
                 evento_id, ato_id, rotulo_oficial, titulo_amigavel, resumo_cidadao,
                 severidade, peso_severidade, total_alertas, trecho_alerta,
                 total_votos, topicos_slugs, palavras_chave, ufs_relacionadas,
-                relevancia_regional, texto_busca_norm
+                relevancia_regional, texto_busca_norm, estagio_evento, casa_slug
             FROM vw_eventos_acessiveis
             WHERE evento_id = 'VOT:CAMARA:1001-7'
             """
@@ -235,13 +235,16 @@ def test_vw_eventos_acessiveis_unificacao_deduplicacao_e_coalesce(tmp_path: Path
         assert vot[13] == 1  # federal com menção regional
         assert "remedios" in vot[14]  # strip_accents aplicado
         assert "saude publica" in vot[14]
+        assert vot[15] == "VOTADO"
+        assert vot[16] == "camara-dos-deputados"
 
-        # Ato municipal sem enriquecimento: valida COALESCE seguro e relevancia_regional=2
+        # Ato municipal sem enriquecimento: valida COALESCE seguro, estagio_evento e casa_slug
         ato = con.execute(
             """
             SELECT
                 evento_id, titulo_amigavel, resumo_cidadao, severidade, peso_severidade,
-                sigla_uf, ufs_relacionadas, relevancia_regional, notas_glossario, texto_busca_norm
+                sigla_uf, ufs_relacionadas, relevancia_regional, notas_glossario,
+                texto_busca_norm, estagio_evento, casa_slug
             FROM vw_eventos_acessiveis
             WHERE evento_id = 'ATO:QUERIDO_DIARIO:3170206:2026-12-01:1'
             """
@@ -257,6 +260,15 @@ def test_vw_eventos_acessiveis_unificacao_deduplicacao_e_coalesce(tmp_path: Path
         assert ato[7] == 2  # evento municipal local
         assert json.loads(ato[8]) == []
         assert "uberlandia" in ato[9]
+        assert ato[10] == "EM_TRAMITACAO"
+        assert ato[11] == "diario-oficial-uberlandia"
+
+        # Valida abertura concorrente read_only=True (checklist evoluir-gold)
+        with duckdb.connect(str(db_path), read_only=True) as con_paralela:
+            total_paralelo = con_paralela.execute(
+                "SELECT COUNT(*) FROM vw_eventos_acessiveis"
+            ).fetchone()
+            assert total_paralelo == (2,)
 
 
 @pytest.mark.unit

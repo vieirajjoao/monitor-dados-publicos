@@ -417,10 +417,14 @@ def test_listar_eventos_padrao_e_contratos(client_eventos: TestClient) -> None:
     assert vot_camara.placar.total_votos == 370
     assert vot_camara.placar.resultado == "APROVADO"
     assert vot_camara.severidade == "CRITICA"
+    assert vot_camara.estagio_evento == "VOTADO"
+    assert vot_camara.casa_slug == "camara-dos-deputados"
     assert set(vot_camara.ufs_relacionadas) == {"BR", "MG", "SP"}
 
     ato_municipal = por_id["ATO:QUERIDO_DIARIO:3170206:2026-12-01:1"]
     assert ato_municipal.placar is None
+    assert ato_municipal.estagio_evento == "EM_TRAMITACAO"
+    assert ato_municipal.casa_slug == "diario-oficial-uberlandia"
     assert ato_municipal.sigla_uf == "MG"
     assert ato_municipal.relevancia_regional == 2
 
@@ -489,6 +493,38 @@ def test_listar_eventos_filtros_individuais_e_combinados(client_eventos: TestCli
         "VOT:CAMARA:1001-7",
     ]
 
+    # Estágio de tramitação (case-insensitive)
+    resp_votado = client_eventos.get("/api/v1/eventos", params={"estagio": "votado"})
+    assert resp_votado.status_code == 200
+    assert {i["evento_id"] for i in resp_votado.json()["itens"]} == {
+        "VOT:CAMARA:1001-7",
+        "VOT:SENADO:2002-1",
+    }
+
+    resp_tram = client_eventos.get("/api/v1/eventos", params={"estagio": "EM_TRAMITACAO"})
+    assert resp_tram.status_code == 200
+    assert {i["evento_id"] for i in resp_tram.json()["itens"]} == {
+        "ATO:ESTADUAL:MG:ALMG-500",
+        "ATO:QUERIDO_DIARIO:3170206:2026-12-01:1",
+    }
+
+    resp_pauta = client_eventos.get("/api/v1/eventos", params={"estagio": "PAUTADO"})
+    assert resp_pauta.status_code == 200
+    assert resp_pauta.json()["itens"] == []
+
+    # Casa legislativa por slug (com normalização de acentos e maiúsculas)
+    resp_casa = client_eventos.get("/api/v1/eventos", params={"casa": "Câmara dos Deputados"})
+    assert resp_casa.status_code == 200
+    assert [i["evento_id"] for i in resp_casa.json()["itens"]] == ["VOT:CAMARA:1001-7"]
+
+    resp_casa_mun = client_eventos.get(
+        "/api/v1/eventos", params={"casa": "diario-oficial-uberlandia"}
+    )
+    assert resp_casa_mun.status_code == 200
+    assert [i["evento_id"] for i in resp_casa_mun.json()["itens"]] == [
+        "ATO:QUERIDO_DIARIO:3170206:2026-12-01:1"
+    ]
+
     # Filtros combinados
     resp_comb = client_eventos.get(
         "/api/v1/eventos",
@@ -498,6 +534,8 @@ def test_listar_eventos_filtros_individuais_e_combinados(client_eventos: TestCli
             "uf": "MG",
             "codigo_ibge": "31",
             "severidade": "CRITICA",
+            "estagio": "VOTADO",
+            "casa": "camara-dos-deputados",
             "data_inicio": "2026-12-01",
             "data_fim": "2026-12-05",
             "q": "remedios sus",
@@ -720,6 +758,7 @@ def test_listar_topicos_agregacao_filtros_e_pareamento_acento(
         ("/api/v1/eventos", {"uf": "MINAS"}),
         ("/api/v1/eventos", {"codigo_ibge": "1234"}),
         ("/api/v1/eventos", {"severidade": "EXTREMA"}),
+        ("/api/v1/eventos", {"estagio": "ARQUIVADO"}),
         ("/api/v1/eventos", {"data_inicio": "2026-12-10", "data_fim": "2026-12-01"}),
         ("/api/v1/eventos", {"data_inicio": "nao-e-data"}),
         ("/api/v1/eventos", {"parametro_invalido": "1"}),
@@ -758,6 +797,8 @@ def test_todas_rotas_da_aplicacao_sao_funcoes_sincronas_def() -> None:
         "/api/v1/eventos",
         "/api/v1/eventos/{evento_id}",
         "/api/v1/topicos",
+        "/api/v1/casas",
+        "/api/v1/casas/{casa_slug}",
     }.issubset(caminhos)
 
     for path, endpoint in rotas_aplicacao:

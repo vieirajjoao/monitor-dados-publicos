@@ -4,21 +4,28 @@ version = "0.1.0"
 description = "Pipeline de monitoramento legislativo e geoespacial por esferas"
 requires-python = ">=3.10"
 dependencies = [
-    "httpx>=0.27.0",
     "pydantic>=2.7.0",
     "duckdb>=1.0.0",
-    "geopandas>=1.0.0",
-    "pyarrow>=16.0.0",
     "pyyaml>=6.0.1",
-    "fastapi>=0.115.0",
-    "uvicorn[standard]>=0.32.0",
-    "orjson>=3.10.0",
 ]
 
 [project.optional-dependencies]
+web = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "orjson>=3.10.0",
+    "jinja2>=3.1.4",
+]
+pipeline = [
+    "httpx>=0.27.0",
+    "geopandas>=1.0.0",
+    "pyarrow>=16.0.0",
+]
 dev = [
     "pytest>=8.0.0",
     "pytest-cov>=5.0.0",
+    "ruff>=0.6.0",
+    "httpx>=0.27.0",
 ]
 
 [tool.pytest.ini_options]
