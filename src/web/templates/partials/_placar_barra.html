@@ -1,0 +1,50 @@
+{% if placar %}
+  {% set votos_sim = placar.votos_sim or 0 %}
+  {% set votos_nao = placar.votos_nao or 0 %}
+  {% set votos_outros = placar.votos_outros or 0 %}
+  {% set total_votos = placar.total_votos or (votos_sim + votos_nao + votos_outros) %}
+  {% if total_votos > 0 or placar.resultado %}
+  <div class="placar-barra" aria-label="Placar da votação">
+    <div class="placar-barra__cabecalho">
+      <span class="placar-barra__resultado">{{ placar.resultado or "Votação registrada" }}</span>
+      {% if total_votos > 0 %}
+      <span class="placar-barra__total">{{ total_votos }} votos</span>
+      {% endif %}
+    </div>
+
+    {% if total_votos > 0 %}
+      {% set pct_sim = ((votos_sim * 100.0) / total_votos) | round(1) %}
+      {% set pct_nao = ((votos_nao * 100.0) / total_votos) | round(1) %}
+      {% set pct_outros = ((votos_outros * 100.0) / total_votos) | round(1) %}
+      <div class="placar-barra__trilha" role="img" aria-label="Sim: {{ votos_sim }}, Não: {{ votos_nao }}, Outros: {{ votos_outros }}">
+        {% if votos_sim > 0 %}
+        <span class="placar-barra__seg placar-barra__seg--sim" style="width: {{ pct_sim }}%"></span>
+        {% endif %}
+        {% if votos_nao > 0 %}
+        <span class="placar-barra__seg placar-barra__seg--nao" style="width: {{ pct_nao }}%"></span>
+        {% endif %}
+        {% if votos_outros > 0 %}
+        <span class="placar-barra__seg placar-barra__seg--outros" style="width: {{ pct_outros }}%"></span>
+        {% endif %}
+      </div>
+
+      <div class="placar-barra__legenda">
+        <span class="placar-barra__item">
+          <span class="placar-barra__ponto placar-barra__ponto--sim" aria-hidden="true"></span>
+          Sim: <strong>{{ votos_sim }}</strong>
+        </span>
+        <span class="placar-barra__item">
+          <span class="placar-barra__ponto placar-barra__ponto--nao" aria-hidden="true"></span>
+          Não: <strong>{{ votos_nao }}</strong>
+        </span>
+        {% if votos_outros > 0 %}
+        <span class="placar-barra__item">
+          <span class="placar-barra__ponto placar-barra__ponto--outros" aria-hidden="true"></span>
+          Outros: <strong>{{ votos_outros }}</strong>
+        </span>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+  {% endif %}
+{% endif %}

@@ -1,0 +1,32 @@
+{% set base_url = estagio_base_url | default("/explorar") %}
+{% set target_id = hx_target | default("#feed-eventos") %}
+{% set filtros_base = filtros_ativos | default({}) %}
+{% set estagio_selecionado = (estagio_atual | default("") or "") | upper %}
+{% set contagens = estagio_contagens | default({}) %}
+{% set abas = [
+  ("", "Todos"),
+  ("PAUTADO", "Em pauta"),
+  ("VOTADO", "Já votado"),
+  ("EM_TRAMITACAO", "Em tramitação")
+] %}
+
+<nav class="estagio-tabs" aria-label="Filtrar por estágio legislativo">
+  {% for codigo, rotulo in abas %}
+    {% set ativo = (estagio_selecionado == codigo) %}
+    {% set qs = montar_query(filtros_base, atualizar={"estagio": codigo}, remover=["offset"]) %}
+    {% set url_aba = base_url ~ qs %}
+    <a
+      class="estagio-tab{% if ativo %} is-active{% endif %}"
+      href="{{ url_aba }}"
+      hx-get="{{ url_aba }}"
+      hx-target="{{ target_id }}"
+      hx-push-url="true"
+      {% if ativo %}aria-current="page"{% endif %}
+    >
+      <span>{{ rotulo }}</span>
+      {% if codigo in contagens %}
+      <span class="estagio-tab__contagem">{{ contagens[codigo] }}</span>
+      {% endif %}
+    </a>
+  {% endfor %}
+</nav>

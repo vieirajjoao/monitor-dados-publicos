@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Monitor de Dados Públicos Brasileiros{% endblock %}</title>
+  <meta
+    name="description"
+    content="{% block meta_description %}Acompanhamento cidadão de votações, pautas e decisões legislativas do Brasil em linguagem simples.{% endblock %}"
+  />
+  {% block meta_og %}
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="Monitor de Dados Públicos Brasileiros" />
+  <meta property="og:title" content="Monitor de Dados Públicos Brasileiros" />
+  <meta
+    property="og:description"
+    content="Acompanhamento cidadão de votações, pautas e decisões legislativas do Brasil em linguagem simples."
+  />
+  {% endblock %}
+  <script>
+    (function () {
+      try {
+        var salvo = window.localStorage.getItem("monitor-theme");
+        if (salvo === "dark" || salvo === "light") {
+          document.documentElement.dataset.theme = salvo;
+        }
+      } catch (e) {
+        /* Mantém o tema claro editorial padrão */
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles/tokens.css" />
+  <link rel="stylesheet" href="/static/styles/base.css" />
+  <link rel="stylesheet" href="/static/styles/components.css" />
+  {% block extra_head %}{% endblock %}
+  <script src="/static/js/vendor/htmx.min.js" defer></script>
+  <script type="module" src="/static/js/components/theme-toggle.js"></script>
+  <script type="module" src="/static/js/components/glossario-popover.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo-principal">Pular para o conteúdo principal</a>
+
+  {% include "partials/_navbar.html" %}
+
+  <main id="conteudo-principal" class="page-main">
+    <div class="container">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <p>
+        Monitor de Dados Públicos Brasileiros · Dados abertos da Câmara, Senado, IBGE e Diários Oficiais.
+      </p>
+      <nav class="site-footer__links" aria-label="Links institucionais">
+        <a href="/explorar">Explorar</a>
+        <a href="/casas">Casas Legislativas</a>
+        <a href="/mapa">Mapa</a>
+        <a href="/docs">API (/docs)</a>
+      </nav>
+    </div>
+  </footer>
+
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

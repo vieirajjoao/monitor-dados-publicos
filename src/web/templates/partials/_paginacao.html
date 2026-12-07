@@ -1,0 +1,49 @@
+{% if paginacao %}
+  {% set base_url = paginacao_base_url | default("/explorar") %}
+  {% set target_id = hx_target | default("#feed-eventos") %}
+  {% set filtros_base = filtros_ativos | default({}) %}
+  {% set limit_val = paginacao.limit if paginacao.limit and paginacao.limit > 0 else 20 %}
+  {% set offset_val = paginacao.offset or 0 %}
+  {% set total_val = paginacao.total or 0 %}
+  {% set pagina_atual = (offset_val // limit_val) + 1 %}
+  {% set total_paginas = ((total_val + limit_val - 1) // limit_val) if total_val > 0 else 1 %}
+  {% set offset_anterior = offset_val - limit_val if offset_val >= limit_val else 0 %}
+  {% set offset_proximo = offset_val + limit_val %}
+
+  <nav class="paginacao" aria-label="Paginação de eventos">
+    <p class="paginacao__info">
+      Página <strong>{{ pagina_atual }}</strong> de <strong>{{ total_paginas }}</strong>
+      {% if total_val > 0 %}
+      · {{ total_val }} {% if total_val == 1 %}registro{% else %}registros{% endif %}
+      {% endif %}
+    </p>
+
+    <div class="paginacao__acoes">
+      {% if paginacao.tem_anterior %}
+        {% set qs_ant = montar_query(filtros_base, atualizar={"offset": offset_anterior if offset_anterior > 0 else None, "limit": limit_val}) %}
+        <a
+          class="btn btn--secondary"
+          href="{{ base_url ~ qs_ant }}"
+          hx-get="{{ base_url ~ qs_ant }}"
+          hx-target="{{ target_id }}"
+          hx-push-url="true"
+        >← Anterior</a>
+      {% else %}
+        <span class="btn btn--secondary" aria-disabled="true">← Anterior</span>
+      {% endif %}
+
+      {% if paginacao.tem_proxima %}
+        {% set qs_prox = montar_query(filtros_base, atualizar={"offset": offset_proximo, "limit": limit_val}) %}
+        <a
+          class="btn btn--secondary"
+          href="{{ base_url ~ qs_prox }}"
+          hx-get="{{ base_url ~ qs_prox }}"
+          hx-target="{{ target_id }}"
+          hx-push-url="true"
+        >Próxima →</a>
+      {% else %}
+        <span class="btn btn--secondary" aria-disabled="true">Próxima →</span>
+      {% endif %}
+    </div>
+  </nav>
+{% endif %}
