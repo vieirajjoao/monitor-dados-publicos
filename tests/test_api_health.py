@@ -408,7 +408,7 @@ def test_cors_openapi_e_handlers_sincronos(tmp_path: Path) -> None:
     assert spec["info"]["title"] == "Monitor API Teste"
     assert spec["info"]["version"] == "0.2.0-test"
     tag_names = [tag["name"] for tag in spec["tags"]]
-    assert tag_names == ["Saúde", "Eventos", "Tópicos", "Mapa"]
+    assert tag_names == ["Saúde", "Eventos", "Tópicos", "Mapa", "Casas"]
 
     # Garantia de execução no threadpool (nunca async def para DuckDB)
     assert not inspect.iscoroutinefunction(health)

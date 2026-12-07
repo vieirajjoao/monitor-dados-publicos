@@ -502,6 +502,23 @@ eventos_base AS (
 )
 SELECT
     *,
+    CASE
+        WHEN tipo_evento = 'VOTACAO' THEN 'VOTADO'
+        WHEN tipo_evento = 'PAUTA' THEN 'PAUTADO'
+        ELSE 'EM_TRAMITACAO'
+    END AS estagio_evento,
+    NULLIF(
+        trim(
+            regexp_replace(
+                LOWER(strip_accents(COALESCE(casa_legislativa, ''))),
+                '[^a-z0-9]+',
+                '-',
+                'g'
+            ),
+            '-'
+        ),
+        ''
+    ) AS casa_slug,
     strip_accents(
         LOWER(
             CONCAT_WS(
