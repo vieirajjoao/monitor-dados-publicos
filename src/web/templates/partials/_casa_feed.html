@@ -1,0 +1,86 @@
+{% if casa.top_topicos %}
+<section class="casa-topicos" aria-labelledby="casa-topicos-titulo">
+  <div class="casa-topicos__cabecalho">
+    <h2 id="casa-topicos-titulo" class="casa-secao-titulo">Temas mais debatidos na Casa</h2>
+    {% if topico_ativo %}
+      {% set qs_limpar_topico = montar_query(filtros_ativos, atualizar={"topico": None}, remover=["offset"]) %}
+      <a
+        class="btn btn--ghost"
+        href="{{ base_casa_url ~ qs_limpar_topico }}"
+        hx-get="{{ base_casa_url ~ qs_limpar_topico }}"
+        hx-target="{{ hx_target | default('#casa-feed') }}"
+        hx-push-url="true"
+      >Limpar tema</a>
+    {% endif %}
+  </div>
+
+  <div class="filtros-topicos" role="group" aria-label="Filtrar eventos desta Casa por tema">
+    {% for item_topico in casa.top_topicos %}
+      {% set ativo = (topico_ativo == item_topico.slug) %}
+      {% set qs_topico = montar_query(filtros_ativos, atualizar={"topico": None if ativo else item_topico.slug}, remover=["offset"]) %}
+      <a
+        class="chip-topico{% if ativo %} is-active{% endif %}"
+        href="{{ base_casa_url ~ qs_topico }}"
+        hx-get="{{ base_casa_url ~ qs_topico }}"
+        hx-target="{{ hx_target | default('#casa-feed') }}"
+        hx-push-url="true"
+        {% if ativo %}aria-pressed="true"{% else %}aria-pressed="false"{% endif %}
+      >
+        <span>{{ item_topico.nome }}</span>
+        <span class="chip-topico__contagem">{{ item_topico.total_eventos }}</span>
+      </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="casa-atividade" aria-labelledby="casa-atividade-titulo">
+  <div class="casa-atividade__cabecalho">
+    <div>
+      <h2 id="casa-atividade-titulo" class="casa-secao-titulo">Atividade legislativa</h2>
+      {% if topico_ativo_nome %}
+      <p class="casa-atividade__subtitulo">
+        Filtrado pelo tema <strong>{{ topico_ativo_nome }}</strong> em {{ casa.casa_legislativa }}.
+      </p>
+      {% endif %}
+    </div>
+    <span class="htmx-indicator casa-atividade__carregando" aria-live="polite">Atualizando…</span>
+  </div>
+
+  {% with
+    estagio_base_url=base_casa_url,
+    hx_target=hx_target | default('#casa-feed'),
+    filtros_ativos=filtros_ativos,
+    estagio_atual=estagio_atual,
+    estagio_contagens=estagio_contagens
+  %}
+    {% include "partials/_estagio_tabs.html" %}
+  {% endwith %}
+
+  {% if eventos %}
+  <div class="eventos-lista">
+    {% for evento in eventos %}
+      {% include "partials/_evento_card.html" %}
+    {% endfor %}
+  </div>
+
+  {% with
+    paginacao=paginacao,
+    paginacao_base_url=base_casa_url,
+    hx_target=hx_target | default('#casa-feed'),
+    filtros_ativos=filtros_ativos
+  %}
+    {% include "partials/_paginacao.html" %}
+  {% endwith %}
+  {% else %}
+    {% with
+      empty_titulo="Nenhum registro neste recorte",
+      empty_descricao="Não há eventos com esse filtro nesta Casa Legislativa no momento.",
+      empty_acao_url=base_casa_url,
+      empty_acao_label="Ver todos os eventos desta Casa",
+      hx_target=hx_target | default('#casa-feed')
+    %}
+      {% include "partials/_empty_state.html" %}
+    {% endwith %}
+  {% endif %}
+</section>

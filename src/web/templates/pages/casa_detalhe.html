@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}{{ casa.casa_legislativa }} — Monitor de Dados Públicos Brasileiros{% endblock %}
+{% block meta_description %}Acompanhe votações, projetos em pauta, temas mais debatidos e decisões recentes em {{ casa.casa_legislativa }}.{% endblock %}
+{% block meta_og %}
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="Monitor de Dados Públicos Brasileiros" />
+  <meta property="og:title" content="{{ casa.casa_legislativa }} — Monitor de Dados Públicos" />
+  <meta
+    property="og:description"
+    content="Acompanhe votações, projetos em pauta, temas mais debatidos e decisões recentes em {{ casa.casa_legislativa }}."
+  />
+  <meta property="og:url" content="{{ url_canonica }}" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="{{ casa.casa_legislativa }} — Monitor de Dados Públicos" />
+  <meta
+    name="twitter:description"
+    content="Acompanhe votações, projetos em pauta, temas mais debatidos e decisões recentes em {{ casa.casa_legislativa }}."
+  />
+{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Navegação estrutural">
+  <ol class="breadcrumb__lista">
+    <li><a href="/">Início</a></li>
+    <li><a href="/casas">Casas Legislativas</a></li>
+    <li aria-current="page">{{ casa.casa_legislativa }}</li>
+  </ol>
+</nav>
+
+<header class="casa-hero">
+  <div class="casa-hero__badges">
+    <span class="badge badge--esfera">Esfera {{ casa.esfera | label_esfera }}</span>
+    {% if casa.sigla_uf and casa.sigla_uf != "BR" %}
+    <span class="badge badge--informativo">{{ casa.sigla_uf }}</span>
+    {% endif %}
+    {% if casa.total_alertas_criticos > 0 %}
+    <span class="badge badge--urgente">
+      {{ casa.total_alertas_criticos }} {% if casa.total_alertas_criticos == 1 %}evento urgente{% else %}eventos urgentes{% endif %}
+    </span>
+    {% endif %}
+  </div>
+
+  <h1 class="casa-hero__titulo">{{ casa.casa_legislativa }}</h1>
+
+  <p class="casa-hero__meta">
+    <span>
+      <strong>{{ casa.total_eventos }}</strong>
+      {% if casa.total_eventos == 1 %}evento monitorado{% else %}eventos monitorados{% endif %}
+    </span>
+    {% if casa.total_votacoes > 0 %}
+    <span aria-hidden="true">·</span>
+    <span>
+      <strong>{{ casa.total_votacoes }}</strong>
+      {% if casa.total_votacoes == 1 %}votação registrada{% else %}votações registradas{% endif %}
+    </span>
+    {% endif %}
+    {% if casa.ultimo_evento_em %}
+    <span aria-hidden="true">·</span>
+    <span>
+      Última atividade:
+      <time datetime="{{ casa.ultimo_evento_em }}">{{ casa.ultimo_evento_em | data_relativa }}</time>
+    </span>
+    {% endif %}
+  </p>
+</header>
+
+<section class="casa-termometro" aria-labelledby="termometro-titulo">
+  <div class="casa-termometro__cabecalho">
+    <h2 id="termometro-titulo" class="casa-secao-titulo">Termômetro de atividade</h2>
+    <p class="casa-termometro__subtitulo">
+      Panorama em linguagem simples do que avançou, foi barrado ou segue em análise nesta Casa.
+    </p>
+  </div>
+
+  <div class="termometro-grid">
+    <div class="termometro-card termometro-card--aprovado">
+      <span class="termometro-card__label">Aprovados</span>
+      <strong class="termometro-card__valor">{{ termometro.aprovados }}</strong>
+      <span class="termometro-card__detalhe">Votações com aprovação</span>
+    </div>
+
+    <div class="termometro-card termometro-card--rejeitado">
+      <span class="termometro-card__label">Rejeitados</span>
+      <strong class="termometro-card__valor">{{ termometro.rejeitados }}</strong>
+      <span class="termometro-card__detalhe">Votações rejeitadas</span>
+    </div>
+
+    <div class="termometro-card termometro-card--pautado">
+      <span class="termometro-card__label">Em pauta</span>
+      <strong class="termometro-card__valor">{{ termometro.em_pauta }}</strong>
+      <span class="termometro-card__detalhe">Prontos para deliberação</span>
+    </div>
+
+    <div class="termometro-card termometro-card--tramitacao">
+      <span class="termometro-card__label">Em tramitação</span>
+      <strong class="termometro-card__valor">{{ termometro.em_tramitacao }}</strong>
+      <span class="termometro-card__detalhe">Em análise ou comissões</span>
+    </div>
+  </div>
+
+  {% if termometro.total_referencia > 0 %}
+  <div
+    class="termometro-barra"
+    role="img"
+    aria-label="Distribuição: {{ termometro.aprovados }} aprovados, {{ termometro.rejeitados }} rejeitados, {{ termometro.em_pauta }} em pauta, {{ termometro.em_tramitacao }} em tramitação"
+  >
+    {% if termometro.aprovados > 0 %}
+    <span class="termometro-barra__seg termometro-barra__seg--aprovado" style="width: {{ termometro.pct_aprovados }}%"></span>
+    {% endif %}
+    {% if termometro.rejeitados > 0 %}
+    <span class="termometro-barra__seg termometro-barra__seg--rejeitado" style="width: {{ termometro.pct_rejeitados }}%"></span>
+    {% endif %}
+    {% if termometro.em_pauta > 0 %}
+    <span class="termometro-barra__seg termometro-barra__seg--pautado" style="width: {{ termometro.pct_em_pauta }}%"></span>
+    {% endif %}
+    {% if termometro.em_tramitacao > 0 %}
+    <span class="termometro-barra__seg termometro-barra__seg--tramitacao" style="width: {{ termometro.pct_em_tramitacao }}%"></span>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<div id="casa-feed" class="casa-feed">
+  {% include "partials/_casa_feed.html" %}
+</div>
+{% endblock %}

@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+
+{% set impacto_label = evento.severidade | label_impacto %}
+{% set impacto_classe = evento.severidade | classe_impacto %}
+{% set estagio_label = evento.estagio_evento | label_estagio %}
+{% set estagio_classe = evento.estagio_evento | classe_estagio %}
+{% set esfera_label = evento.esfera | label_esfera %}
+{% set origem_segura = evento.url_origem | safe_url %}
+
+{% block title %}{{ evento.titulo_amigavel }} — Monitor de Dados Públicos Brasileiros{% endblock %}
+{% block meta_description %}{{ meta_descricao }}{% endblock %}
+{% block meta_og %}
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="Monitor de Dados Públicos Brasileiros" />
+  <meta property="og:title" content="{{ evento.titulo_amigavel }}" />
+  <meta property="og:description" content="{{ meta_descricao }}" />
+  <meta property="og:url" content="{{ url_canonica }}" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="{{ evento.titulo_amigavel }}" />
+  <meta name="twitter:description" content="{{ meta_descricao }}" />
+{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Navegação estrutural">
+  <ol class="breadcrumb__lista">
+    <li><a href="/">Início</a></li>
+    <li><a href="/casas">Casas Legislativas</a></li>
+    {% if evento.casa_slug %}
+    <li><a href="/casas/{{ evento.casa_slug }}">{{ evento.casa_legislativa or esfera_label }}</a></li>
+    {% endif %}
+    <li aria-current="page">{{ evento.rotulo_oficial }}</li>
+  </ol>
+</nav>
+
+<article class="evento-detalhe">
+  <header class="evento-detalhe__cabecalho">
+    <div class="evento-detalhe__badges">
+      <span class="badge badge--{{ impacto_classe }}">{{ impacto_label }}</span>
+      <span class="badge badge--{{ estagio_classe }}">{{ estagio_label }}</span>
+      <span class="badge badge--esfera">Esfera {{ esfera_label }}</span>
+      {% if evento.casa_slug %}
+      <a class="badge badge--esfera evento-detalhe__casa-link" href="/casas/{{ evento.casa_slug }}">
+        {{ evento.casa_legislativa or esfera_label }}
+      </a>
+      {% elif evento.casa_legislativa %}
+      <span class="badge badge--esfera">{{ evento.casa_legislativa }}</span>
+      {% endif %}
+    </div>
+
+    <p class="evento-detalhe__rotulo">{{ evento.rotulo_oficial }}</p>
+    <h1 class="evento-detalhe__titulo">{{ evento.titulo_amigavel }}</h1>
+
+    <div class="evento-detalhe__meta">
+      {% if evento.localidade_nome %}
+      <span>
+        {{ evento.localidade_nome }}{% if evento.sigla_uf and evento.sigla_uf != "BR" %} ({{ evento.sigla_uf }}){% endif %}
+      </span>
+      <span aria-hidden="true">·</span>
+      {% endif %}
+      <time{% if evento.data_evento %} datetime="{{ evento.data_evento }}"{% endif %}>
+        {{ evento.data_evento | data_relativa }}
+      </time>
+      {% if evento.orgao %}
+      <span aria-hidden="true">·</span>
+      <span>Órgão: {{ evento.orgao }}</span>
+      {% endif %}
+    </div>
+  </header>
+
+  <section class="evento-detalhe__secao evento-detalhe__resumo-box" aria-labelledby="resumo-cidadao-titulo">
+    <h2 id="resumo-cidadao-titulo" class="casa-secao-titulo">O que está em discussão</h2>
+    <p class="evento-detalhe__resumo">{{ evento.resumo_cidadao }}</p>
+  </section>
+
+  <section class="evento-detalhe__secao" aria-labelledby="linha-tempo-titulo">
+    <h2 id="linha-tempo-titulo" class="casa-secao-titulo">Andamento da tramitação</h2>
+    <ol class="linha-tempo">
+      {% for passo in linha_tempo %}
+      <li
+        class="linha-tempo__passo linha-tempo__passo--{{ passo.estado }}"
+        {% if passo.atual %}aria-current="step"{% endif %}
+      >
+        <span class="linha-tempo__marcador" aria-hidden="true">
+          {% if passo.estado == "concluido" %}✓{% elif passo.atual %}●{% else %}○{% endif %}
+        </span>
+        <div class="linha-tempo__conteudo">
+          <strong class="linha-tempo__rotulo">{{ passo.rotulo }}</strong>
+          <span class="linha-tempo__descricao">{{ passo.descricao }}</span>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  {% if evento.placar %}
+  <section class="evento-detalhe__secao" aria-labelledby="placar-titulo">
+    <h2 id="placar-titulo" class="casa-secao-titulo">Resultado da votação</h2>
+    {% with placar=evento.placar %}
+      {% include "partials/_placar_barra.html" %}
+    {% endwith %}
+  </section>
+  {% endif %}
+
+  {% if evento.notas_glossario %}
+  <section class="evento-detalhe__secao" aria-labelledby="glossario-titulo">
+    <h2 id="glossario-titulo" class="casa-secao-titulo">Entenda os termos desta decisão</h2>
+    <p class="evento-detalhe__dica">
+      Clique em um termo legislativo abaixo para ler sua explicação em linguagem cidadã.
+    </p>
+    <ul class="glossario-lista">
+      {% for nota in evento.notas_glossario %}
+      <li class="glossario-lista__item">
+        <glossario-popover
+          termo="{{ nota.termo }}"
+          resumo="{{ nota.resumo_curto or '' }}"
+          explicacao="{{ nota.explicacao_cidada or '' }}"
+          categoria="{{ nota.categoria or '' }}"
+        >{{ nota.termo }}</glossario-popover>
+        {% if nota.resumo_curto %}
+        <span class="glossario-lista__resumo">— {{ nota.resumo_curto }}</span>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if evento.topicos or ufs_visiveis %}
+  <section class="evento-detalhe__secao evento-detalhe__taxonomia" aria-label="Temas e abrangência">
+    {% if evento.topicos %}
+    <div class="evento-detalhe__grupo-tags">
+      <h2 class="casa-secao-titulo">Temas relacionados</h2>
+      <div class="evento-card__topicos">
+        {% for topico in evento.topicos %}
+        <span class="tag-topico">{{ topico }}</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if ufs_visiveis %}
+    <div class="evento-detalhe__grupo-tags">
+      <h2 class="casa-secao-titulo">Estados citados</h2>
+      <div class="evento-card__topicos">
+        {% for uf in ufs_visiveis %}
+        <span class="badge badge--informativo">{{ uf }}</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="evento-detalhe__secao" aria-label="Documento técnico oficial">
+    <details class="texto-oficial">
+      <summary class="texto-oficial__resumo">Ver texto técnico oficial</summary>
+      <div class="texto-oficial__conteudo">
+        <dl class="texto-oficial__metadados">
+          <div>
+            <dt>Identificação oficial</dt>
+            <dd>{{ evento.rotulo_oficial }}</dd>
+          </div>
+          {% if evento.casa_legislativa %}
+          <div>
+            <dt>Casa Legislativa</dt>
+            <dd>{{ evento.casa_legislativa }}</dd>
+          </div>
+          {% endif %}
+          {% if evento.orgao %}
+          <div>
+            <dt>Órgão</dt>
+            <dd>{{ evento.orgao }}</dd>
+          </div>
+          {% endif %}
+          {% if evento.data_evento %}
+          <div>
+            <dt>Data registrada</dt>
+            <dd><time datetime="{{ evento.data_evento }}">{{ evento.data_evento }}</time></dd>
+          </div>
+          {% endif %}
+        </dl>
+
+        {% if evento.ementa_oficial %}
+        <div class="texto-oficial__bloco">
+          <h3>Ementa oficial</h3>
+          <p>{{ evento.ementa_oficial }}</p>
+        </div>
+        {% endif %}
+
+        {% if evento.descricao_votacao %}
+        <div class="texto-oficial__bloco">
+          <h3>Registro da votação</h3>
+          <p>{{ evento.descricao_votacao }}</p>
+        </div>
+        {% endif %}
+
+        {% if evento.descricao_efeito %}
+        <div class="texto-oficial__bloco">
+          <h3>Efeito registrado</h3>
+          <p>{{ evento.descricao_efeito }}</p>
+        </div>
+        {% endif %}
+
+        {% if evento.trecho_alerta %}
+        <div class="texto-oficial__bloco">
+          <h3>Trecho em destaque</h3>
+          <p>{{ evento.trecho_alerta }}</p>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+  </section>
+
+  <footer class="evento-detalhe__rodape">
+    <div class="evento-detalhe__rodape-acoes">
+      {% if evento.casa_slug %}
+      <a class="btn btn--secondary" href="/casas/{{ evento.casa_slug }}">
+        ← Voltar para {{ evento.casa_legislativa or "a Casa" }}
+      </a>
+      {% else %}
+      <a class="btn btn--secondary" href="/casas">← Ver Casas Legislativas</a>
+      {% endif %}
+
+      {% if origem_segura %}
+      <a
+        class="btn btn--primary"
+        href="{{ origem_segura }}"
+        target="_blank"
+        rel="noopener noreferrer"
+      >Acessar documento oficial ↗</a>
+      {% endif %}
+    </div>
+  </footer>
+</article>
+{% endblock %}

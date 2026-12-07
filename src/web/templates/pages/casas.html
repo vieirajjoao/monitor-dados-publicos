@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}Casas Legislativas — Monitor de Dados Públicos Brasileiros{% endblock %}
+{% block meta_description %}Acompanhe a atividade legislativa por Casa nas esferas Federal, Estadual e Municipal com transparência sobre a cobertura de coleta.{% endblock %}
+{% block meta_og %}
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="Monitor de Dados Públicos Brasileiros" />
+  <meta property="og:title" content="Casas Legislativas — Monitor de Dados Públicos Brasileiros" />
+  <meta
+    property="og:description"
+    content="Acompanhe a atividade legislativa por Casa nas esferas Federal, Estadual e Municipal com transparência sobre a cobertura de coleta."
+  />
+  <meta name="twitter:card" content="summary" />
+{% endblock %}
+
+{% block content %}
+<header class="page-header">
+  <div class="page-header__topo">
+    <div>
+      <p class="page-header__eyebrow">Diretório institucional</p>
+      <h1 class="page-header__titulo">Casas Legislativas</h1>
+      <p class="page-header__descricao">
+        Explore o que está em pauta, em tramitação ou já foi votado em cada Casa monitorada,
+        agrupado por esfera federativa.
+      </p>
+    </div>
+
+    <div class="page-header__resumo" aria-label="Resumo geral de cobertura">
+      <div class="resumo-pilula">
+        <span class="resumo-pilula__valor">{{ total_casas }}</span>
+        <span class="resumo-pilula__label">{% if total_casas == 1 %}Casa ativa{% else %}Casas ativas{% endif %}</span>
+      </div>
+      <div class="resumo-pilula">
+        <span class="resumo-pilula__valor">{{ total_eventos_geral }}</span>
+        <span class="resumo-pilula__label">{% if total_eventos_geral == 1 %}Evento monitorado{% else %}Eventos monitorados{% endif %}</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="casas-diretorio">
+  {% for grupo in grupos_esfera %}
+  <section class="casas-grupo" aria-labelledby="esfera-{{ grupo.codigo | lower }}">
+    <header class="casas-grupo__cabecalho">
+      <div>
+        <div class="casas-grupo__titulo-linha">
+          <h2 id="esfera-{{ grupo.codigo | lower }}" class="casas-grupo__titulo">{{ grupo.nome }}</h2>
+          <span class="badge badge--esfera">{{ grupo.subtitulo }}</span>
+        </div>
+        <p class="casas-grupo__nota">{{ grupo.nota_cobertura }}</p>
+      </div>
+
+      <span class="casas-grupo__contagem">
+        {% if grupo.total_casas > 0 %}
+          {{ grupo.total_casas }} {% if grupo.total_casas == 1 %}Casa{% else %}Casas{% endif %}
+          · {{ grupo.total_eventos }} {% if grupo.total_eventos == 1 %}registro{% else %}registros{% endif %}
+        {% else %}
+          Sem coletor direto ativo
+        {% endif %}
+      </span>
+    </header>
+
+    {% if grupo.tem_cobertura_direta %}
+    <div class="casas-grid">
+      {% for casa in grupo.casas %}
+      <article class="casa-card">
+        <header class="casa-card__cabecalho">
+          <div class="casa-card__badges">
+            <span class="badge badge--esfera">{{ casa.esfera | label_esfera }}</span>
+            {% if casa.sigla_uf and casa.sigla_uf != "BR" %}
+            <span class="badge badge--informativo">{{ casa.sigla_uf }}</span>
+            {% endif %}
+            {% if casa.total_alertas_criticos > 0 %}
+            <span class="badge badge--urgente">
+              {{ casa.total_alertas_criticos }} {% if casa.total_alertas_criticos == 1 %}urgente{% else %}urgentes{% endif %}
+            </span>
+            {% endif %}
+          </div>
+
+          <span class="casa-card__atualizacao">
+            {% if casa.ultimo_evento_em %}
+            Última atividade: <time datetime="{{ casa.ultimo_evento_em }}">{{ casa.ultimo_evento_em | data_relativa }}</time>
+            {% else %}
+            Sem atividade recente
+            {% endif %}
+          </span>
+        </header>
+
+        <h3 class="casa-card__titulo">
+          <a href="/casas/{{ casa.casa_slug }}">{{ casa.casa_legislativa }}</a>
+        </h3>
+
+        <dl class="casa-card__metricas">
+          <div class="casa-card__metrica">
+            <dt>Eventos</dt>
+            <dd>{{ casa.total_eventos }}</dd>
+          </div>
+          <div class="casa-card__metrica">
+            <dt>Aprovados</dt>
+            <dd class="casa-card__valor--aprovado">{{ casa.total_aprovados }}</dd>
+          </div>
+          <div class="casa-card__metrica">
+            <dt>Rejeitados</dt>
+            <dd class="casa-card__valor--rejeitado">{{ casa.total_rejeitados }}</dd>
+          </div>
+          <div class="casa-card__metrica">
+            <dt>Em pauta</dt>
+            <dd>{{ casa.total_em_pauta }}</dd>
+          </div>
+          <div class="casa-card__metrica">
+            <dt>Em tramitação</dt>
+            <dd>{{ casa.total_em_tramitacao }}</dd>
+          </div>
+        </dl>
+
+        <footer class="casa-card__rodape">
+          <a class="btn btn--secondary" href="/casas/{{ casa.casa_slug }}">
+            Abrir perfil da Casa →
+          </a>
+        </footer>
+      </article>
+      {% endfor %}
+    </div>
+
+    {% if grupo.codigo != "FEDERAL" %}
+    <aside class="aviso-cobertura aviso-cobertura--discreto" aria-label="Transparência sobre cobertura {{ grupo.nome }}">
+      <strong>Transparência de cobertura:</strong>
+      Demais Casas da esfera {{ grupo.nome | lower }} ainda não possuem coletor direto integrado.
+      Projetos federais que citam estados e municípios continuam disponíveis no <a href="/mapa">Mapa</a>.
+    </aside>
+    {% endif %}
+    {% else %}
+    <aside class="aviso-cobertura" role="note" aria-label="Cobertura {{ grupo.nome }}">
+      <p class="aviso-cobertura__titulo">Cobertura direta em expansão ({{ grupo.nome }})</p>
+      <p class="aviso-cobertura__texto">{{ grupo.aviso_sem_coletor }}</p>
+      <div class="aviso-cobertura__acoes">
+        <a class="btn btn--secondary" href="/mapa">Ver projetos federais que citam o estado</a>
+      </div>
+    </aside>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
