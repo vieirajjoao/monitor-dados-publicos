@@ -21,6 +21,8 @@ Antes de propor ou alterar código estrutural, leia `README.md` e verifique a es
   - Rotas FastAPI que executam queries síncronas no DuckDB **DEVEM** ser declaradas como `def` (e não `async def`) para que o FastAPI as despache no *threadpool* sem bloquear o *event loop*.
 - **Integridade de Dados Persistentes:**
   - Recargas do `normalizer.py` **NUNCA** podem apagar `fato_ato_enriquecimento` (cache de linguagem simples) nem apagar registros de `fato_ato_tema` com `origem = 'KEYWORD_ENGINE'`.
+- **Isolamento de Runtime (Pipeline vs. Serviço Web):** `src/api/` e `src/web/` formam o runtime web leve e **NUNCA** devem importar dependências pesadas de ingestão/geoprocessamento (`geopandas`, `pyarrow`, `shapely`, `httpx`) nem módulos de `src.ingestion`, `src.transform` ou `src.alerts`. A fronteira entre os dois runtimes são apenas os arquivos Gold (`monitor.duckdb` e `mapa_regionalizado.geojson`).
+- **Camada SSR (`src/web/`):** rotas HTML com `Jinja2Templates` + HTMX devem reutilizar `src/api/services/` (zero SQL duplicado), usar `def` síncrono com `DbConn` (`read_only=True`), incluir `Vary: HX-Request` em respostas condicionais e proibir `| safe` sobre dados do banco.
 
 ## 3. Segurança, Segredos e Uso Responsável de APIs Públicas
 - **Segredos:** NUNCA leia, imprima, registre em log ou commite arquivos `.env*` reais (exceto `.env.example`), chaves privadas ou tokens (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `MONITOR_WEBHOOK_URL`, `GH_TOKEN`).
