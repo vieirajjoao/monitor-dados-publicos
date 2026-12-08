@@ -43,10 +43,12 @@
 
   {% include "partials/_navbar.html" %}
 
-  <main id="conteudo-principal" class="page-main">
+  <main id="conteudo-principal" class="{% block main_class %}page-main{% endblock %}">
+    {% block main_inner %}
     <div class="container">
       {% block content %}{% endblock %}
     </div>
+    {% endblock %}
   </main>
 
   <footer class="site-footer">
