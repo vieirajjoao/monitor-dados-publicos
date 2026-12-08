@@ -33,7 +33,7 @@ from src.api.dependencies import (
 )
 from src.api.routers import casas_router, eventos_router, mapa_router, topicos_router
 from src.api.schemas import ContagensGold, HealthResponse
-from src.web.routers import casas_web_router, eventos_web_router, home_router
+from src.web.routers import casas_web_router, eventos_web_router, home_router, mapa_web_router
 
 logger = logging.getLogger("api.main")
 
@@ -231,6 +231,7 @@ def create_app(settings_path: Path | str | None = None) -> FastAPI:
 
     fastapi_app.include_router(casas_web_router)
     fastapi_app.include_router(eventos_web_router)
+    fastapi_app.include_router(mapa_web_router)
 
     if STATIC_DIR.is_dir():
         fastapi_app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

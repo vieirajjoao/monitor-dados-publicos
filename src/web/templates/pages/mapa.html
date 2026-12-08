@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+
+{% block title %}Mapa Interativo — Monitor de Dados Públicos Brasileiros{% endblock %}
+
+{% block meta_description %}Explore em tela cheia as decisões legislativas, projetos federais e alertas ativos por estado e município do Brasil.{% endblock %}
+
+{% block meta_og %}
+<meta property="og:type" content="website" />
+<meta property="og:locale" content="pt_BR" />
+<meta property="og:site_name" content="Monitor de Dados Públicos Brasileiros" />
+<meta property="og:title" content="Mapa Interativo — Monitor de Dados Públicos Brasileiros" />
+<meta
+  property="og:description"
+  content="Explore em tela cheia as decisões legislativas, projetos federais e alertas ativos por estado e município do Brasil."
+/>
+{% endblock %}
+
+{% block extra_head %}
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+  crossorigin=""
+/>
+{% endblock %}
+
+{% block main_class %}page-main page-main--mapa{% endblock %}
+
+{% block main_inner %}
+{% if indisponivel %}
+<div class="container mapa-indisponivel">
+  {% with
+    empty_titulo="Mapa temporariamente indisponível",
+    empty_descricao="A base analítica consolidada ainda não está pronta para consulta. Tente novamente em alguns instantes.",
+    empty_acao_url="/",
+    empty_acao_label="Voltar para a página inicial"
+  %}
+    {% include "partials/_empty_state.html" %}
+  {% endwith %}
+</div>
+{% else %}
+<section class="mapa-workspace" aria-label="Mapa interativo de decisões legislativas">
+  <div class="mapa-palco">
+    <form
+      id="mapa-filtros-form"
+      class="mapa-barra-flutuante"
+      method="get"
+      action="/mapa"
+      aria-label="Filtros do mapa interativo"
+    >
+      <div class="mapa-barra-flutuante__campo">
+        <label class="mapa-barra-flutuante__label" for="mapa-filtro-topico">Tema</label>
+        <select class="campo__controle mapa-barra-flutuante__select" id="mapa-filtro-topico" name="topico">
+          <option value="">Todos os temas</option>
+          {% for item in topicos_disponiveis %}
+          <option value="{{ item.slug }}"{% if topico_ativo == item.slug %} selected{% endif %}>
+            {{ item.nome }} ({{ item.total_eventos }})
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="mapa-barra-flutuante__campo">
+        <label class="mapa-barra-flutuante__label" for="mapa-filtro-severidade">Impacto</label>
+        <select class="campo__controle mapa-barra-flutuante__select" id="mapa-filtro-severidade" name="severidade">
+          <option value="">Todos os níveis</option>
+          <option value="CRITICA"{% if severidade_ativa == "CRITICA" %} selected{% endif %}>Urgente</option>
+          <option value="ALTA"{% if severidade_ativa == "ALTA" %} selected{% endif %}>Alta atenção</option>
+          <option value="MEDIA"{% if severidade_ativa == "MEDIA" %} selected{% endif %}>Em destaque</option>
+          <option value="BAIXA"{% if severidade_ativa == "BAIXA" %} selected{% endif %}>Informativo</option>
+        </select>
+      </div>
+
+      <div class="mapa-barra-flutuante__acoes">
+        <button
+          type="button"
+          id="mapa-limpar-filtros"
+          class="btn btn--ghost mapa-barra-flutuante__limpar"
+          {% if not topico_ativo and not severidade_ativa %}hidden{% endif %}
+        >
+          Limpar
+        </button>
+        <noscript>
+          <button type="submit" class="btn btn--primary">Aplicar</button>
+        </noscript>
+      </div>
+    </form>
+
+    <mapa-leaflet
+      id="mapa-interativo"
+      {% if topico_ativo %}topico="{{ topico_ativo }}"{% endif %}
+      {% if severidade_ativa %}severidade="{{ severidade_ativa }}"{% endif %}
+    ></mapa-leaflet>
+
+    <div class="mapa-legenda" aria-label="Legenda de intensidade de registros">
+      <span class="mapa-legenda__titulo">Registros:</span>
+      <span class="mapa-legenda__item"><i class="mapa-legenda__cor mapa-legenda__cor--0" aria-hidden="true"></i>0</span>
+      <span class="mapa-legenda__item"><i class="mapa-legenda__cor mapa-legenda__cor--1" aria-hidden="true"></i>1–4</span>
+      <span class="mapa-legenda__item"><i class="mapa-legenda__cor mapa-legenda__cor--2" aria-hidden="true"></i>5–19</span>
+      <span class="mapa-legenda__item"><i class="mapa-legenda__cor mapa-legenda__cor--3" aria-hidden="true"></i>20–99</span>
+      <span class="mapa-legenda__item"><i class="mapa-legenda__cor mapa-legenda__cor--4" aria-hidden="true"></i>100+</span>
+    </div>
+  </div>
+
+  <aside
+    id="territorio-drawer"
+    class="territorio-drawer"
+    aria-label="Detalhes do território selecionado"
+  >
+    <header class="territorio-drawer__topo">
+      <div>
+        <p class="territorio-drawer__eyebrow">Painel territorial</p>
+        <h1 class="territorio-drawer__titulo-base">Mapa legislativo do Brasil</h1>
+      </div>
+      <button
+        type="button"
+        id="btn-fechar-drawer"
+        class="btn btn--ghost territorio-drawer__fechar"
+        aria-label="Fechar painel do território"
+        hidden
+      >
+        Fechar
+      </button>
+    </header>
+
+    <div id="territorio-drawer-body" class="territorio-drawer__corpo" aria-live="polite">
+      <div class="territorio-drawer__intro">
+        <h2 class="territorio-drawer__subtitulo">Selecione um estado ou município</h2>
+        <p class="territorio-drawer__descricao">
+          Clique em qualquer estado ou município no mapa para acompanhar decisões locais,
+          projetos federais que citam o território e alertas ativos.
+        </p>
+
+        {% if resumo_geral %}
+        <dl class="territorio-kpis territorio-kpis--resumo">
+          <div class="territorio-kpi">
+            <dt class="territorio-kpi__label">Territórios monitorados</dt>
+            <dd class="territorio-kpi__valor">{{ resumo_geral.total_localidades }}</dd>
+          </div>
+          <div class="territorio-kpi">
+            <dt class="territorio-kpi__label">Com atividade recente</dt>
+            <dd class="territorio-kpi__valor">{{ resumo_geral.kpis.localidades_com_ocorrencias }}</dd>
+          </div>
+          <div class="territorio-kpi">
+            <dt class="territorio-kpi__label">Alertas ativos</dt>
+            <dd class="territorio-kpi__valor">{{ resumo_geral.kpis.total_alertas }}</dd>
+          </div>
+        </dl>
+        {% endif %}
+
+        <a class="btn btn--secondary territorio-drawer__cta" href="/explorar">
+          Explorar todas as decisões
+        </a>
+      </div>
+    </div>
+  </aside>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+{% if not indisponivel %}
+<script
+  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+  crossorigin=""
+></script>
+<script type="module" src="/static/js/components/mapa-leaflet.js"></script>
+<script>
+  (function () {
+    const mapaEl = document.getElementById("mapa-interativo");
+    const formEl = document.getElementById("mapa-filtros-form");
+    const selectTopico = document.getElementById("mapa-filtro-topico");
+    const selectSev = document.getElementById("mapa-filtro-severidade");
+    const btnLimpar = document.getElementById("mapa-limpar-filtros");
+    const drawerEl = document.getElementById("territorio-drawer");
+    const drawerBodyEl = document.getElementById("territorio-drawer-body");
+    const btnFechar = document.getElementById("btn-fechar-drawer");
+
+    if (!mapaEl || !formEl || !selectTopico || !selectSev) {
+      return;
+    }
+
+    const introInicial = drawerBodyEl ? drawerBodyEl.cloneNode(true) : null;
+    let codigoSelecionadoAtual = "";
+
+    function atualizarEstadoUrlEBotao() {
+      const topico = selectTopico.value.trim();
+      const severidade = selectSev.value.trim();
+      if (btnLimpar) {
+        btnLimpar.hidden = !topico && !severidade;
+      }
+
+      const params = new URLSearchParams();
+      if (topico) params.set("topico", topico);
+      if (severidade) params.set("severidade", severidade);
+      const qs = params.toString();
+      const novaUrl = qs ? "/mapa?" + qs : "/mapa";
+      if (window.history && typeof window.history.replaceState === "function") {
+        window.history.replaceState(null, "", novaUrl);
+      }
+    }
+
+    function aplicarFiltrosNoMapa() {
+      const topico = selectTopico.value.trim();
+      const severidade = selectSev.value.trim();
+      atualizarEstadoUrlEBotao();
+
+      if (typeof mapaEl.atualizarFiltros === "function") {
+        mapaEl.atualizarFiltros({ topico, severidade });
+      } else {
+        if (topico) mapaEl.setAttribute("topico", topico);
+        else mapaEl.removeAttribute("topico");
+        if (severidade) mapaEl.setAttribute("severidade", severidade);
+        else mapaEl.removeAttribute("severidade");
+      }
+
+      if (codigoSelecionadoAtual && window.htmx && typeof window.htmx.ajax === "function") {
+        const params = new URLSearchParams();
+        if (topico) params.set("topico", topico);
+        if (severidade) params.set("severidade", severidade);
+        const qs = params.toString();
+        const base = "/partials/territorio/" + encodeURIComponent(codigoSelecionadoAtual);
+        window.htmx.ajax("GET", qs ? base + "?" + qs : base, {
+          target: "#territorio-drawer-body",
+          swap: "innerHTML",
+        });
+      }
+    }
+
+    function fecharDrawer() {
+      codigoSelecionadoAtual = "";
+      if (drawerEl) {
+        drawerEl.classList.remove("is-open");
+      }
+      if (btnFechar) {
+        btnFechar.hidden = true;
+      }
+      if (typeof mapaEl.limparSelecao === "function") {
+        mapaEl.limparSelecao();
+      }
+      if (drawerBodyEl && introInicial) {
+        drawerBodyEl.replaceChildren(...Array.from(introInicial.childNodes, (n) => n.cloneNode(true)));
+      }
+    }
+
+    formEl.addEventListener("submit", (event) => {
+      event.preventDefault();
+      aplicarFiltrosNoMapa();
+    });
+
+    selectTopico.addEventListener("change", aplicarFiltrosNoMapa);
+    selectSev.addEventListener("change", aplicarFiltrosNoMapa);
+
+    if (btnLimpar) {
+      btnLimpar.addEventListener("click", () => {
+        selectTopico.value = "";
+        selectSev.value = "";
+        aplicarFiltrosNoMapa();
+      });
+    }
+
+    mapaEl.addEventListener("territorio-selecionado", (event) => {
+      codigoSelecionadoAtual = event?.detail?.codigoIbge || "";
+      if (drawerEl) {
+        drawerEl.classList.add("is-open");
+      }
+      if (btnFechar) {
+        btnFechar.hidden = false;
+      }
+    });
+
+    if (btnFechar) {
+      btnFechar.addEventListener("click", fecharDrawer);
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && codigoSelecionadoAtual) {
+        fecharDrawer();
+      }
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}

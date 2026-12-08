@@ -1,0 +1,96 @@
+{% if indisponivel %}
+  {% with
+    empty_titulo="Dados territoriais temporariamente indisponíveis",
+    empty_descricao="Não foi possível consultar os indicadores deste território agora. Tente novamente em instantes."
+  %}
+    {% include "partials/_empty_state.html" %}
+  {% endwith %}
+{% elif nao_encontrado or not territorio %}
+  {% with
+    empty_titulo="Território não encontrado",
+    empty_descricao="Não encontramos registros para o código informado. Selecione outro estado ou município no mapa para explorar."
+  %}
+    {% include "partials/_empty_state.html" %}
+  {% endwith %}
+{% else %}
+<section class="territorio-resumo" aria-label="Resumo de {{ territorio.nome }}">
+  <header class="territorio-resumo__cabecalho">
+    <div class="territorio-resumo__badges">
+      {% if territorio.nivel_geografico %}
+      <span class="badge badge--esfera">{{ territorio.nivel_geografico }}</span>
+      {% endif %}
+      {% if territorio.sigla_uf and territorio.sigla_uf != "BR" %}
+      <span class="badge badge--informativo">{{ territorio.sigla_uf }}</span>
+      {% endif %}
+    </div>
+    <h2 class="territorio-resumo__nome">{{ territorio.nome }}</h2>
+  </header>
+
+  <dl class="territorio-kpis" aria-label="Indicadores em linguagem cidadã">
+    <div class="territorio-kpi">
+      <dt class="territorio-kpi__label">Decisões locais</dt>
+      <dd class="territorio-kpi__valor">{{ decisoes_locais }}</dd>
+    </div>
+    <div class="territorio-kpi">
+      <dt class="territorio-kpi__label">Projetos federais que citam este território</dt>
+      <dd class="territorio-kpi__valor">{{ projetos_federais_citam }}</dd>
+    </div>
+    <div class="territorio-kpi">
+      <dt class="territorio-kpi__label">Alertas ativos</dt>
+      <dd class="territorio-kpi__valor">{{ alertas_ativos }}</dd>
+    </div>
+  </dl>
+
+  <div class="territorio-secao">
+    <div class="territorio-secao__cabecalho">
+      <h3 class="territorio-secao__titulo">Eventos recentes</h3>
+      <span class="territorio-secao__contador">
+        {{ total_eventos_territorio }} {% if total_eventos_territorio == 1 %}registro{% else %}registros{% endif %}
+      </span>
+    </div>
+
+    {% if eventos_recentes %}
+    <ul class="territorio-eventos">
+      {% for evento in eventos_recentes %}
+      {% set impacto_label = evento.severidade | label_impacto %}
+      {% set impacto_classe = evento.severidade | classe_impacto %}
+      {% set estagio_label = evento.estagio_evento | label_estagio %}
+      {% set estagio_classe = evento.estagio_evento | classe_estagio %}
+      {% set esfera_label = evento.esfera | label_esfera %}
+      {% set evento_href = "/eventos/" ~ (evento.evento_id | urlencode_path) %}
+      <li class="territorio-evento">
+        <div class="territorio-evento__meta">
+          <div class="territorio-evento__badges">
+            <span class="badge badge--{{ impacto_classe }}">{{ impacto_label }}</span>
+            <span class="badge badge--{{ estagio_classe }}">{{ estagio_label }}</span>
+          </div>
+          <time class="territorio-evento__data"{% if evento.data_evento %} datetime="{{ evento.data_evento }}"{% endif %}>
+            {{ evento.data_evento | data_relativa }}
+          </time>
+        </div>
+
+        <h4 class="territorio-evento__titulo">
+          <a href="{{ evento_href }}">{{ evento.titulo_amigavel }}</a>
+        </h4>
+
+        <p class="territorio-evento__origem">
+          {{ evento.casa_legislativa or esfera_label }}
+          {% if evento.rotulo_oficial %} · {{ evento.rotulo_oficial }}{% endif %}
+        </p>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="territorio-secao__vazio">
+      Ainda não há eventos recentes registrados para este território com os filtros selecionados.
+    </p>
+    {% endif %}
+  </div>
+
+  <footer class="territorio-resumo__rodape">
+    <a class="btn btn--primary territorio-drawer__cta" href="{{ url_ver_todos }}">
+      Ver todos os eventos de {{ territorio.nome }}
+    </a>
+  </footer>
+</section>
+{% endif %}

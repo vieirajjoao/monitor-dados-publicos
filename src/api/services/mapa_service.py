@@ -398,3 +398,34 @@ def obter_resumo_regional(
         kpis=kpis,
         regioes=regioes,
     )
+
+
+def obter_resumo_territorio(
+    con: duckdb.DuckDBPyConnection,
+    codigo_ibge: str,
+) -> ResumoRegionalSchema | None:
+    """Consulta o resumo regional de um território específico em `vw_resumo_regional`."""
+    if not _objeto_gold_existe(con, "vw_resumo_regional"):
+        raise ViewGoldIndisponivelError(
+            "vw_resumo_regional",
+            "View analítica vw_resumo_regional indisponível na camada Gold.",
+        )
+
+    codigo_norm = codigo_ibge.strip().upper()
+    if not codigo_norm:
+        return None
+
+    colunas_sql = ", ".join(_COLUNAS_RESUMO_REGIONAL)
+    sql = f"""
+        SELECT {colunas_sql}
+        FROM vw_resumo_regional
+        WHERE UPPER(TRIM(CAST(codigo_ibge AS VARCHAR))) = ?
+        LIMIT 1
+    """
+    row = con.execute(sql, [codigo_norm]).fetchone()
+    if row is None:
+        return None
+
+    return ResumoRegionalSchema.model_validate(
+        dict(zip(_COLUNAS_RESUMO_REGIONAL, row, strict=True))
+    )
