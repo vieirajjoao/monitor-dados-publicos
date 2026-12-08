@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+
+{% block title %}Monitor de Dados Públicos Brasileiros — Decisões legislativas em linguagem simples{% endblock %}
+
+{% block meta_description %}Acompanhe votações, pautas e decisões da Câmara, do Senado e dos diários oficiais municipais em linguagem cidadã.{% endblock %}
+
+{% block meta_og %}
+<meta property="og:type" content="website" />
+<meta property="og:locale" content="pt_BR" />
+<meta property="og:site_name" content="Monitor de Dados Públicos Brasileiros" />
+<meta property="og:title" content="Monitor de Dados Públicos Brasileiros" />
+<meta
+  property="og:description"
+  content="Acompanhe votações, pautas e decisões da Câmara, do Senado e dos diários oficiais municipais em linguagem cidadã."
+/>
+{% endblock %}
+
+{% block content %}
+{% if indisponivel %}
+  <section class="secao-editorial" aria-label="Status da base de dados">
+    {% include "partials/_empty_state.html" %}
+  </section>
+{% else %}
+  {# 1. Hero editorial com busca central apontando para /explorar #}
+  <section class="home-hero" aria-labelledby="home-hero-titulo">
+    <p class="home-hero__eyebrow">Transparência legislativa em linguagem cidadã</p>
+    <h1 id="home-hero-titulo" class="home-hero__titulo">
+      Entenda o que está sendo votado e decidido no Brasil
+    </h1>
+    <p class="home-hero__descricao">
+      Reunimos projetos de lei, votações em plenário e atos de diários oficiais com resumos claros,
+      nível de atenção e explicação de termos legislativos.
+    </p>
+
+    <form class="home-busca" method="get" action="/explorar" role="search" aria-label="Buscar decisões legislativas">
+      <label class="sr-only" for="home-busca-input">Buscar por tema, projeto de lei ou município</label>
+      <input
+        id="home-busca-input"
+        class="campo__controle home-busca__input"
+        type="search"
+        name="q"
+        placeholder="Busque por saúde, educação, orçamento, Uberlândia ou número do projeto..."
+        maxlength="200"
+      />
+      <button type="submit" class="btn btn--primary home-busca__btn">Buscar</button>
+    </form>
+
+    {% if topicos_destaque %}
+    <div class="home-topicos-rapidos" aria-label="Temas mais frequentes">
+      <span class="home-topicos-rapidos__label">Temas em alta:</span>
+      {% for topico in topicos_destaque %}
+      <a class="chip-topico" href="/explorar{{ montar_query({'topico': topico.slug}) }}">
+        {{ topico.nome }} ({{ topico.total_eventos }})
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  {# 2. Destaques da semana (3-5 eventos priorizando urgência e repercussão) #}
+  <section class="secao-editorial" aria-labelledby="secao-destaques-titulo">
+    <header class="secao-editorial__cabecalho">
+      <div>
+        <h2 id="secao-destaques-titulo" class="secao-editorial__titulo">Destaques da semana</h2>
+        <p class="secao-editorial__subtitulo">
+          {% if destaques_janela_semanal %}
+            Decisões de maior atenção e repercussão nos últimos 7 dias.
+          {% else %}
+            Decisões recentes priorizadas por nível de atenção e repercussão.
+          {% endif %}
+        </p>
+      </div>
+      <a class="secao-editorial__link" href="/explorar?ordenar_por=severidade_desc">
+        Explorar todos os eventos →
+      </a>
+    </header>
+
+    {% if destaques %}
+    <div class="feed-lista">
+      {% for evento in destaques %}
+        {% include "partials/_evento_card.html" %}
+      {% endfor %}
+    </div>
+    {% else %}
+      {% with
+        empty_titulo="Ainda não há destaques registrados",
+        empty_descricao="Assim que novos atos e votações forem coletados, os destaques de maior atenção aparecerão aqui.",
+        empty_acao_url="/explorar",
+        empty_acao_label="Ir para o feed"
+      %}
+        {% include "partials/_empty_state.html" %}
+      {% endwith %}
+    {% endif %}
+  </section>
+
+  {# 3. Atalho para Próximas votações (estagio=PAUTADO) #}
+  <section class="secao-editorial" aria-labelledby="secao-pautas-titulo">
+    <header class="secao-editorial__cabecalho">
+      <div>
+        <h2 id="secao-pautas-titulo" class="secao-editorial__titulo">Próximas votações</h2>
+        <p class="secao-editorial__subtitulo">
+          Matérias já incluídas na ordem do dia e previstas para deliberação.
+        </p>
+      </div>
+      <a class="secao-editorial__link" href="/explorar?estagio=PAUTADO">
+        Ver todas em pauta{% if proximas_votacoes_total %} ({{ proximas_votacoes_total }}){% endif %} →
+      </a>
+    </header>
+
+    {% if proximas_votacoes %}
+    <div class="feed-lista">
+      {% for evento in proximas_votacoes %}
+        {% include "partials/_evento_card.html" %}
+      {% endfor %}
+    </div>
+    {% else %}
+      {% with
+        empty_titulo="Nenhuma votação em pauta no momento",
+        empty_descricao="Quando novas proposições forem incluídas na ordem do dia das Casas monitoradas, elas aparecerão aqui antes da votação.",
+        empty_acao_url="/explorar?estagio=VOTADO",
+        empty_acao_label="Ver votações já realizadas"
+      %}
+        {% include "partials/_empty_state.html" %}
+      {% endwith %}
+    {% endif %}
+  </section>
+
+  {# 4. Acesso rápido às Casas Legislativas monitoradas #}
+  <section class="secao-editorial" aria-labelledby="secao-casas-titulo">
+    <header class="secao-editorial__cabecalho">
+      <div>
+        <h2 id="secao-casas-titulo" class="secao-editorial__titulo">Casas Legislativas monitoradas</h2>
+        <p class="secao-editorial__subtitulo">
+          Acompanhe o ritmo de votações, pautas e publicações por instituição.
+        </p>
+      </div>
+      <a class="secao-editorial__link" href="/casas">
+        Ver diretório de Casas{% if total_casas %} ({{ total_casas }}){% endif %} →
+      </a>
+    </header>
+
+    {% if casas %}
+    <div class="home-casas-grid">
+      {% for casa in casas %}
+      <a class="home-casa-card" href="/casas/{{ casa.casa_slug | urlencode_path }}">
+        <div class="home-casa-card__topo">
+          <span class="badge badge--esfera">{{ casa.esfera | label_esfera }}</span>
+          {% if casa.sigla_uf and casa.sigla_uf != "BR" %}
+          <span class="badge badge--informativo">{{ casa.sigla_uf }}</span>
+          {% endif %}
+        </div>
+
+        <h3 class="home-casa-card__titulo">{{ casa.casa_legislativa }}</h3>
+
+        <dl class="home-casa-card__metricas">
+          <div class="home-casa-card__metrica">
+            <dt>Registros</dt>
+            <dd>{{ casa.total_eventos }}</dd>
+          </div>
+          <div class="home-casa-card__metrica">
+            <dt>Votações</dt>
+            <dd>{{ casa.total_votacoes }}</dd>
+          </div>
+          <div class="home-casa-card__metrica">
+            <dt>Em pauta</dt>
+            <dd>{{ casa.total_em_pauta }}</dd>
+          </div>
+        </dl>
+
+        <div class="home-casa-card__rodape">
+          <span>
+            {% if casa.ultimo_evento_em %}
+              Atualizado: {{ casa.ultimo_evento_em | data_relativa }}
+            {% else %}
+              Sem atividade recente
+            {% endif %}
+          </span>
+          <span class="home-casa-card__cta" aria-hidden="true">Abrir perfil →</span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+      {% with
+        empty_titulo="Nenhuma Casa Legislativa disponível",
+        empty_descricao="As instituições monitoradas aparecerão aqui assim que a base Gold for carregada.",
+        empty_acao_url="/explorar",
+        empty_acao_label="Explorar eventos"
+      %}
+        {% include "partials/_empty_state.html" %}
+      {% endwith %}
+    {% endif %}
+  </section>
+{% endif %}
+{% endblock %}

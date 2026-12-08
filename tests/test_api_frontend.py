@@ -1,4 +1,4 @@
-"""Testes offline do servimento do frontend estático Leaflet no FastAPI (Issue #10)."""
+"""Testes offline do servimento da camada web SSR e assets estáticos no FastAPI (Issues #10 e #28)."""
 
 from __future__ import annotations
 
@@ -13,8 +13,9 @@ import yaml
 from fastapi.testclient import TestClient
 
 from src.api.dependencies import get_db
-from src.api.main import STATIC_DIR, app, create_app, servir_frontend
+from src.api.main import STATIC_DIR, app, create_app
 from src.transform.gold_views import criar_view_eventos_acessiveis
+from src.web.routers.home import explorar_eventos, pagina_inicial
 
 
 @pytest.fixture(autouse=True)
@@ -130,18 +131,23 @@ def _override_db_readonly(db_path: Path):
 
 
 @pytest.mark.unit
-def test_raiz_entrega_index_html_e_contrato_basico(tmp_path: Path) -> None:
+def test_raiz_entrega_home_ssr_editorial_e_contrato_basico(tmp_path: Path) -> None:
     db_path = _criar_duckdb_minimo(tmp_path / "gold.duckdb")
     geojson_path = _escrever_geojson_minimo(tmp_path / "mapa.geojson")
     settings_path = _escrever_settings_frontend(
         tmp_path / "settings.yaml",
-        duckdb_path=db_path,
+        duckdb_path=tmp_path / "nao_usado.duckdb",
         geojson_path=geojson_path,
     )
 
     test_app = create_app(settings_path=settings_path)
-    with TestClient(test_app) as client:
-        resp = client.get("/")
+    test_app.dependency_overrides[get_db] = _override_db_readonly(db_path)
+
+    try:
+        with TestClient(test_app) as client:
+            resp = client.get("/")
+    finally:
+        test_app.dependency_overrides.clear()
 
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/html")
@@ -149,33 +155,20 @@ def test_raiz_entrega_index_html_e_contrato_basico(tmp_path: Path) -> None:
     html = resp.text
     assert "<!DOCTYPE html>" in html
     assert 'lang="pt-BR"' in html
-    assert "leaflet.css" in html
-    assert "leaflet.js" in html
-    assert 'href="/static/styles.css"' in html
-    assert 'src="/static/app.js"' in html
+    assert 'data-theme="light"' in html
+    assert 'href="/static/styles/tokens.css"' in html
+    assert 'href="/static/styles/base.css"' in html
+    assert 'href="/static/styles/components.css"' in html
+    assert 'src="/static/js/vendor/htmx.min.js"' in html
+    assert 'action="/explorar"' in html
+    assert "Destaques da semana" in html
+    assert "Próximas votações" in html
+    assert "Casas Legislativas monitoradas" in html
 
-    # Contratos estruturais da interface dinâmica
-    for elemento_id in (
-        'id="kpi-container"',
-        'id="map"',
-        'id="map-filter-banner"',
-        'id="btn-limpar-territorio"',
-        'id="topicos-container"',
-        'id="filtro-q"',
-        'id="filtro-esfera"',
-        'id="filtro-uf"',
-        'id="filtro-severidade"',
-        'id="filtro-ordenar"',
-        'id="filtro-limit"',
-        'id="eventos-lista"',
-        'id="paginacao"',
-        'id="evento-modal"',
-    ):
-        assert elemento_id in html
-
-    # Handler da raiz deve ser síncrono (def)
-    assert not inspect.iscoroutinefunction(servir_frontend)
-    assert (STATIC_DIR / "index.html").is_file()
+    # Handlers SSR da raiz e do feed devem ser estritamente síncronos (def)
+    assert not inspect.iscoroutinefunction(pagina_inicial)
+    assert not inspect.iscoroutinefunction(explorar_eventos)
+    assert (STATIC_DIR / "styles" / "components.css").is_file()
 
 
 @pytest.mark.unit
@@ -190,6 +183,8 @@ def test_assets_estaticos_servidos_com_mime_correto_e_404_para_ausente(tmp_path:
     test_app = create_app(settings_path=settings_path)
     with TestClient(test_app) as client:
         resp_css = client.get("/static/styles.css")
+        resp_components = client.get("/static/styles/components.css")
+        resp_htmx = client.get("/static/js/vendor/htmx.min.js")
         resp_js = client.get("/static/app.js")
         resp_404 = client.get("/static/nao_existe.js")
 
@@ -197,6 +192,14 @@ def test_assets_estaticos_servidos_com_mime_correto_e_404_para_ausente(tmp_path:
     assert "text/css" in resp_css.headers["content-type"]
     assert ":root" in resp_css.text
     assert ".modal-drawer" in resp_css.text
+
+    assert resp_components.status_code == 200
+    assert "text/css" in resp_components.headers["content-type"]
+    assert ".home-casas-grid" in resp_components.text
+    assert ".home-casa-card" in resp_components.text
+
+    assert resp_htmx.status_code == 200
+    assert "javascript" in resp_htmx.headers["content-type"]
 
     assert resp_js.status_code == 200
     assert "javascript" in resp_js.headers["content-type"]
@@ -266,6 +269,7 @@ def test_coexistencia_frontend_docs_health_e_api_v1(
 
     with TestClient(app) as client:
         resp_root = client.get("/")
+        resp_explorar = client.get("/explorar")
         resp_docs = client.get("/docs")
         resp_openapi = client.get("/openapi.json")
         resp_health = client.get("/health")
@@ -275,6 +279,7 @@ def test_coexistencia_frontend_docs_health_e_api_v1(
         resp_eventos = client.get("/api/v1/eventos")
 
     assert resp_root.status_code == 200
+    assert resp_explorar.status_code == 200
     assert resp_docs.status_code == 200
     assert resp_openapi.status_code == 200
     assert resp_health.status_code == 200
@@ -283,7 +288,8 @@ def test_coexistencia_frontend_docs_health_e_api_v1(
     assert resp_topicos.status_code == 200
     assert resp_eventos.status_code == 200
 
-    # OPENAPI_TAGS e schema preservados intactos (rota "/" fora do schema OpenAPI)
+    # OPENAPI_TAGS e schema preservados intactos (rotas SSR fora do schema OpenAPI)
     spec = resp_openapi.json()
     assert [tag["name"] for tag in spec["tags"]] == ["Saúde", "Eventos", "Tópicos", "Mapa", "Casas"]
     assert "/" not in spec["paths"]
+    assert "/explorar" not in spec["paths"]

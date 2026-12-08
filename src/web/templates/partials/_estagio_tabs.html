@@ -4,10 +4,10 @@
 {% set estagio_selecionado = (estagio_atual | default("") or "") | upper %}
 {% set contagens = estagio_contagens | default({}) %}
 {% set abas = [
-  ("", "Todos"),
   ("PAUTADO", "Em pauta"),
   ("VOTADO", "Já votado"),
-  ("EM_TRAMITACAO", "Em tramitação")
+  ("EM_TRAMITACAO", "Em tramitação"),
+  ("", "Todos")
 ] %}
 
 <nav class="estagio-tabs" aria-label="Filtrar por estágio legislativo">

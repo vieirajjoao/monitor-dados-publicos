@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Explorar decisões legislativas — Monitor de Dados Públicos Brasileiros{% endblock %}
+
+{% block meta_description %}Filtre votações, pautas e projetos em tramitação por estágio, tema, esfera, estado, município e nível de atenção.{% endblock %}
+
+{% block meta_og %}
+<meta property="og:type" content="website" />
+<meta property="og:locale" content="pt_BR" />
+<meta property="og:site_name" content="Monitor de Dados Públicos Brasileiros" />
+<meta property="og:title" content="Explorar decisões legislativas — Monitor de Dados Públicos" />
+<meta
+  property="og:description"
+  content="Filtre votações, pautas e projetos em tramitação por estágio, tema, esfera, estado, município e nível de atenção."
+/>
+{% endblock %}
+
+{% block content %}
+{% if indisponivel %}
+  <section class="secao-editorial" aria-label="Status da base de dados">
+    {% include "partials/_empty_state.html" %}
+  </section>
+{% else %}
+  <header class="explorar-cabecalho">
+    <h1 class="explorar-cabecalho__titulo">Explorar decisões legislativas</h1>
+    <p class="explorar-cabecalho__subtitulo">
+      Alterne entre projetos em pauta, votações já realizadas e matérias em tramitação.
+    </p>
+  </header>
+
+  {# Barra de busca mantida fora de #explorar-resultados para preservar foco durante debounce HTMX #}
+  <section class="explorar-busca-box" aria-label="Busca rápida no feed">
+    <form
+      class="explorar-busca"
+      method="get"
+      action="/explorar"
+      hx-get="/explorar"
+      hx-target="#explorar-resultados"
+      hx-push-url="true"
+      hx-include="#explorar-estado-filtros"
+      hx-indicator="#explorar-indicador"
+      role="search"
+    >
+      <label class="sr-only" for="explorar-busca-input">Buscar por assunto, projeto ou município</label>
+      <input
+        id="explorar-busca-input"
+        class="campo__controle explorar-busca__input"
+        type="search"
+        name="q"
+        value="{{ filtros_ativos.get('q', '') }}"
+        placeholder="Digite um tema, cidade, órgão ou número de projeto..."
+        maxlength="200"
+        hx-get="/explorar"
+        hx-trigger="input changed delay:350ms, search"
+        hx-target="#explorar-resultados"
+        hx-push-url="true"
+        hx-include="#explorar-estado-filtros"
+        hx-indicator="#explorar-indicador"
+      />
+      <button type="submit" class="btn btn--primary">Buscar</button>
+    </form>
+    <span id="explorar-indicador" class="htmx-indicator explorar-busca__indicador" role="status" aria-live="polite">
+      Atualizando resultados...
+    </span>
+  </section>
+
+  <section id="explorar-resultados" class="explorar-resultados" aria-live="polite">
+    {% include "partials/_explorar_resultados.html" %}
+  </section>
+{% endif %}
+{% endblock %}
