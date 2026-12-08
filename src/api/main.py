@@ -34,6 +34,7 @@ from src.api.dependencies import (
 from src.api.routers import casas_router, eventos_router, mapa_router, topicos_router
 from src.api.schemas import ContagensGold, HealthResponse
 from src.web.routers import casas_web_router, eventos_web_router, home_router
+
 logger = logging.getLogger("api.main")
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "app" / "static"
