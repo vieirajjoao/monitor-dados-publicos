@@ -33,7 +33,7 @@ from src.api.dependencies import (
 )
 from src.api.routers import casas_router, eventos_router, mapa_router, topicos_router
 from src.api.schemas import ContagensGold, HealthResponse
-from src.web.routers import casas_web_router, eventos_web_router, mapa_web_router, home_router
+from src.web.routers import casas_web_router, eventos_web_router, home_router, mapa_web_router
 
 logger = logging.getLogger("api.main")
 
