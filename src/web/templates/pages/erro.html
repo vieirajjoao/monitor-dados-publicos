@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}{{ erro_titulo | default("Página não encontrada") }} — Monitor de Dados Públicos Brasileiros{% endblock %}
+{% block meta_description %}{{ erro_descricao | default("Não foi possível exibir o conteúdo solicitado.") }}{% endblock %}
+
+{% block content %}
+<section class="erro-pagina" aria-labelledby="erro-titulo">
+  <span class="badge badge--informativo">Erro {{ erro_codigo | default(404) }}</span>
+  <h1 id="erro-titulo" class="erro-pagina__titulo">
+    {{ erro_titulo | default("Conteúdo não encontrado") }}
+  </h1>
+  <p class="erro-pagina__descricao">
+    {{ erro_descricao | default("Verifique o endereço acessado ou volte para explorar outras decisões legislativas.") }}
+  </p>
+
+  <div class="erro-pagina__acoes">
+    <a class="btn btn--primary" href="{{ erro_acao_primaria_url | default('/casas') }}">
+      {{ erro_acao_primaria_label | default("Ver Casas Legislativas") }}
+    </a>
+    <a class="btn btn--secondary" href="{{ erro_acao_secundaria_url | default('/') }}">
+      {{ erro_acao_secundaria_label | default("Voltar ao início") }}
+    </a>
+  </div>
+</section>
+{% endblock %}

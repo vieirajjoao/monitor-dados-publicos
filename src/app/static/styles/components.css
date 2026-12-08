@@ -914,8 +914,6 @@ glossario-popover {
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-3);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .secao-editorial__titulo {
@@ -1011,6 +1009,7 @@ glossario-popover {
   padding: var(--space-3);
   border-radius: var(--radius-md);
   background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
 }
 
 .home-casa-card__metrica {
@@ -1166,4 +1165,811 @@ glossario-popover {
 
 .explorar-limpar-tudo:hover {
   color: var(--accent-primary);
+}
+
+
+/* === Issue #29: Casas e Detalhe de Evento === */
+
+.page-header {
+  margin-bottom: var(--space-8);
+}
+
+.page-header__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.page-header__eyebrow {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-soft-text);
+  margin-bottom: var(--space-1);
+}
+
+.page-header__titulo {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  margin-bottom: var(--space-2);
+}
+
+.page-header__descricao {
+  max-width: var(--reading-max);
+  color: var(--text-secondary);
+  font-size: var(--text-base);
+}
+
+.page-header__resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.resumo-pilula {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-4);
+  min-width: 8.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+}
+
+.resumo-pilula__valor {
+  font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--text-primary);
+}
+
+.resumo-pilula__label {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin-top: var(--space-1);
+}
+
+/* Breadcrumb editorial */
+.breadcrumb {
+  margin-bottom: var(--space-5);
+}
+
+.breadcrumb__lista {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.breadcrumb__lista li + li::before {
+  content: "/";
+  margin-right: var(--space-2);
+  color: var(--border-strong);
+}
+
+.breadcrumb__lista a {
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.breadcrumb__lista a:hover {
+  color: var(--accent-primary);
+  text-decoration: underline;
+}
+
+/* Diretório de Casas Legislativas (/casas) */
+.casas-diretorio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.casas-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.casas-grupo__cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.casas-grupo__titulo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.casas-grupo__titulo {
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.casas-grupo__nota {
+  max-width: var(--reading-max);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.casas-grupo__contagem {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.casas-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+@media (min-width: 768px) {
+  .casas-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.casa-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.casa-card:hover {
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-sm);
+}
+
+.casa-card__cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.casa-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.casa-card__atualizacao {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.casa-card__titulo {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.casa-card__titulo a {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.casa-card__titulo a:hover {
+  color: var(--accent-primary);
+  text-decoration: underline;
+}
+
+.casa-card__metricas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.casa-card__metrica {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.casa-card__metrica dt {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.casa-card__metrica dd {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.casa-card__valor--aprovado {
+  color: var(--vote-sim);
+}
+
+.casa-card__valor--rejeitado {
+  color: var(--vote-nao);
+}
+
+.casa-card__rodape {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+.aviso-cobertura {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-subtle);
+  border: 1px dashed var(--border-default);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+
+.aviso-cobertura--discreto {
+  display: block;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-xs);
+}
+
+.aviso-cobertura__titulo {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.aviso-cobertura__texto {
+  max-width: var(--reading-max);
+}
+
+.aviso-cobertura__acoes {
+  margin-top: var(--space-1);
+}
+
+/* Perfil da Casa Legislativa (/casas/{slug}) */
+.casa-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  margin-bottom: var(--space-6);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+}
+
+.casa-hero__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.casa-hero__titulo {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+}
+
+.casa-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.casa-secao-titulo {
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.casa-termometro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-8);
+}
+
+.casa-termometro__cabecalho {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.casa-termometro__subtitulo {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.termometro-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .termometro-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.termometro-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-top-width: 3px;
+  box-shadow: var(--shadow-xs);
+}
+
+.termometro-card--aprovado {
+  border-top-color: var(--vote-sim);
+}
+
+.termometro-card--rejeitado {
+  border-top-color: var(--vote-nao);
+}
+
+.termometro-card--pautado {
+  border-top-color: var(--stage-pautado-text);
+}
+
+.termometro-card--tramitacao {
+  border-top-color: var(--vote-outros);
+}
+
+.termometro-card__label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.termometro-card__valor {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--text-primary);
+}
+
+.termometro-card__detalhe {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.termometro-barra {
+  display: flex;
+  width: 100%;
+  height: 0.55rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-subtle);
+}
+
+.termometro-barra__seg {
+  height: 100%;
+  min-width: 2px;
+}
+
+.termometro-barra__seg--aprovado {
+  background-color: var(--vote-sim);
+}
+
+.termometro-barra__seg--rejeitado {
+  background-color: var(--vote-nao);
+}
+
+.termometro-barra__seg--pautado {
+  background-color: var(--stage-pautado-text);
+}
+
+.termometro-barra__seg--tramitacao {
+  background-color: var(--vote-outros);
+}
+
+.casa-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.casa-topicos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.casa-topicos__cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.chip-topico__contagem {
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.casa-atividade {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.casa-atividade__cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.casa-atividade__subtitulo {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.casa-atividade__carregando {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.eventos-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Página de Detalhe do Evento (/eventos/{evento_id}) */
+.evento-detalhe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 52rem;
+  margin-inline: auto;
+}
+
+.evento-detalhe__cabecalho {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+}
+
+.evento-detalhe__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.evento-detalhe__casa-link {
+  text-decoration: none;
+}
+
+.evento-detalhe__casa-link:hover {
+  border-color: var(--accent-soft-border);
+  background-color: var(--accent-soft-bg);
+  color: var(--accent-soft-text);
+}
+
+.evento-detalhe__rotulo {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.evento-detalhe__titulo {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+  line-height: var(--leading-tight);
+}
+
+.evento-detalhe__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.evento-detalhe__secao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.evento-detalhe__resumo-box {
+  background-color: var(--accent-soft-bg);
+  border-color: var(--accent-soft-border);
+}
+
+.evento-detalhe__resumo {
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--text-primary);
+  max-width: var(--reading-max);
+}
+
+.evento-detalhe__dica {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* Mini linha do tempo legislativa */
+.linha-tempo {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (min-width: 640px) {
+  .linha-tempo {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.linha-tempo__passo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+}
+
+.linha-tempo__passo--concluido {
+  border-color: var(--stage-votado-border);
+  background-color: var(--stage-votado-bg);
+}
+
+.linha-tempo__passo--atual {
+  border-color: var(--accent-soft-border);
+  background-color: var(--accent-soft-bg);
+}
+
+.linha-tempo__passo--futuro {
+  opacity: 0.72;
+}
+
+.linha-tempo__marcador {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.linha-tempo__passo--concluido .linha-tempo__marcador {
+  border-color: var(--stage-votado-border);
+  color: var(--stage-votado-text);
+}
+
+.linha-tempo__passo--atual .linha-tempo__marcador {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.linha-tempo__conteudo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.linha-tempo__rotulo {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.linha-tempo__descricao {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* Lista de termos do glossário */
+.glossario-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.glossario-lista__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.glossario-lista__resumo {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.evento-detalhe__taxonomia {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .evento-detalhe__taxonomia {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.evento-detalhe__grupo-tags {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Bloco recolhível de texto técnico oficial (<details>) */
+.texto-oficial {
+  width: 100%;
+}
+
+.texto-oficial__resumo {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.texto-oficial__conteudo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.texto-oficial__metadados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.texto-oficial__metadados dt {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.texto-oficial__metadados dd {
+  margin: 0.15rem 0 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.texto-oficial__bloco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.texto-oficial__bloco h3 {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.texto-oficial__bloco p {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: var(--leading-normal);
+  white-space: pre-line;
+}
+
+.evento-detalhe__rodape {
+  padding-top: var(--space-2);
+}
+
+.evento-detalhe__rodape-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Página de erro amigável (404 / 503) */
+.erro-pagina {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-4);
+  max-width: 36rem;
+  margin: var(--space-8) auto;
+  padding: var(--space-8) var(--space-6);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+}
+
+.erro-pagina__titulo {
+  font-size: var(--text-2xl);
+  font-weight: 800;
+}
+
+.erro-pagina__descricao {
+  font-size: var(--text-base);
+  color: var(--text-secondary);
+}
+
+.erro-pagina__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
 }
