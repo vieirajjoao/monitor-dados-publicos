@@ -6,11 +6,20 @@
   "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"
 ]) %}
 {% set topicos_lista = topicos_disponiveis | default([]) %}
+{% set municipios_lista = municipios_disponiveis | default([]) %}
+{% set exibir_busca = mostrar_busca | default(true) %}
+{% set exibir_topicos = mostrar_topicos | default(true) %}
+{% set codigo_ibge_atual = filtros.get("codigo_ibge") %}
+{% set municipios_codigos = municipios_lista | map(attribute="codigo_ibge") | list %}
 
 <details class="filtros-drawer"{% if drawer_aberto | default(true) %} open{% endif %}>
   <summary class="filtros-drawer__resumo">
+    {% if total_filtros_ativos is defined %}
+    <span>Filtros ({{ total_filtros_ativos }})</span>
+    {% else %}
     <span>Refinar resultados</span>
-    <span class="filtros-drawer__indicador">Filtros e ordenação</span>
+    {% endif %}
+    <span class="filtros-drawer__indicador">Esfera, território, atenção e ordem</span>
   </summary>
 
   <div class="filtros-drawer__conteudo">
@@ -22,13 +31,23 @@
       hx-target="{{ target_id }}"
       hx-push-url="true"
     >
+      {% if not exibir_busca and filtros.get("q") %}
+      <input type="hidden" name="q" value="{{ filtros.get('q') }}" />
+      {% endif %}
       {% if filtros.get("estagio") %}
       <input type="hidden" name="estagio" value="{{ filtros.get('estagio') }}" />
       {% endif %}
       {% if filtros.get("topico") %}
       <input type="hidden" name="topico" value="{{ filtros.get('topico') }}" />
       {% endif %}
+      {% if filtros.get("casa") %}
+      <input type="hidden" name="casa" value="{{ filtros.get('casa') }}" />
+      {% endif %}
+      {% if filtros.get("limit") %}
+      <input type="hidden" name="limit" value="{{ filtros.get('limit') }}" />
+      {% endif %}
 
+      {% if exibir_busca %}
       <div class="campo">
         <label class="campo__label" for="filtro-busca">Buscar assunto, projeto ou município</label>
         <input
@@ -41,6 +60,7 @@
           maxlength="200"
         />
       </div>
+      {% endif %}
 
       <div class="filtros-form__grid">
         <div class="campo">
@@ -61,6 +81,21 @@
             {% for sigla in ufs %}
             <option value="{{ sigla }}"{% if filtros.get("uf") == sigla %} selected{% endif %}>{{ sigla }}</option>
             {% endfor %}
+          </select>
+        </div>
+
+        <div class="campo">
+          <label class="campo__label" for="filtro-municipio">Município</label>
+          <select class="campo__controle" id="filtro-municipio" name="codigo_ibge">
+            <option value="">Todos os municípios</option>
+            {% for mun in municipios_lista %}
+            <option value="{{ mun.codigo_ibge }}"{% if codigo_ibge_atual == mun.codigo_ibge %} selected{% endif %}>
+              {{ mun.nome }}{% if mun.sigla_uf %} ({{ mun.sigla_uf }}){% endif %}
+            </option>
+            {% endfor %}
+            {% if codigo_ibge_atual and codigo_ibge_atual not in municipios_codigos %}
+            <option value="{{ codigo_ibge_atual }}" selected>Território {{ codigo_ibge_atual }}</option>
+            {% endif %}
           </select>
         </div>
 
@@ -86,7 +121,7 @@
         </div>
       </div>
 
-      {% if topicos_lista %}
+      {% if exibir_topicos and topicos_lista %}
       <div class="campo">
         <span class="campo__label">Temas em destaque</span>
         <div class="filtros-topicos" role="group" aria-label="Filtrar por tema">
@@ -109,9 +144,11 @@
         <a
           class="btn btn--ghost"
           href="{{ action_url }}"
+          {% if not filtros.get("q") %}
           hx-get="{{ action_url }}"
           hx-target="{{ target_id }}"
           hx-push-url="true"
+          {% endif %}
         >Limpar filtros</a>
         <button type="submit" class="btn btn--primary">Aplicar filtros</button>
       </div>
