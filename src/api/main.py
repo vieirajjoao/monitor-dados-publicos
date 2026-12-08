@@ -7,7 +7,7 @@ Configura:
 - Middleware CORS explícito (sem credenciais abertas com wildcard).
 - Metadados OpenAPI (`openapi_tags`) estruturados para os domínios da API.
 - Endpoint síncrono `GET /health` consultando o DuckDB em modo `read_only=True`.
-- Servimento do frontend estático em `GET /` (`index.html`) e `/static` (`StaticFiles`).
+- Servimento da camada SSR (Jinja2 + HTMX em `GET /` e `GET /explorar`) e `/static` (`StaticFiles`).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 import duckdb
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, ORJSONResponse
+from fastapi.responses import ORJSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.api.dependencies import (
@@ -33,11 +33,11 @@ from src.api.dependencies import (
 )
 from src.api.routers import casas_router, eventos_router, mapa_router, topicos_router
 from src.api.schemas import ContagensGold, HealthResponse
+from src.web.routers import home_router
 
 logger = logging.getLogger("api.main")
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "app" / "static"
-INDEX_HTML_PATH = STATIC_DIR / "index.html"
 
 OPENAPI_TAGS: list[dict[str, str]] = [
     {
@@ -169,14 +169,6 @@ def health(
     )
 
 
-def servir_frontend() -> FileResponse:
-    """Entrega a página principal do dashboard interativo (`src/app/static/index.html`).
-
-    Declarada como função síncrona (`def`) para execução segura no threadpool.
-    """
-    return FileResponse(INDEX_HTML_PATH, media_type="text/html; charset=utf-8")
-
-
 def create_app(settings_path: Path | str | None = None) -> FastAPI:
     """Constrói e configura a instância principal da aplicação FastAPI."""
     initial_settings = carregar_app_settings(settings_path)
@@ -235,13 +227,8 @@ def create_app(settings_path: Path | str | None = None) -> FastAPI:
     fastapi_app.include_router(topicos_router, prefix="/api/v1")
     fastapi_app.include_router(mapa_router, prefix="/api/v1")
     fastapi_app.include_router(casas_router, prefix="/api/v1")
+    fastapi_app.include_router(home_router)
 
-    fastapi_app.add_api_route(
-        "/",
-        servir_frontend,
-        methods=["GET"],
-        include_in_schema=False,
-    )
     if STATIC_DIR.is_dir():
         fastapi_app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

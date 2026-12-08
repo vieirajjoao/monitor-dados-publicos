@@ -1,0 +1,143 @@
+{% set target_id = hx_target | default("#explorar-resultados") %}
+{% set filtros_base = filtros_ativos | default({}) %}
+
+{# Estado oculto consumido por hx-include da barra de busca externa #}
+<div id="explorar-estado-filtros" hidden>
+  {% for chave, valor in filtros_base.items() %}
+    {% if chave not in ["q", "offset"] %}
+    <input type="hidden" name="{{ chave }}" value="{{ valor }}" />
+    {% endif %}
+  {% endfor %}
+</div>
+
+{# 1. Abas de estágio via HTMX (Em pauta | Já votado | Em tramitação | Todos) #}
+<div class="explorar-controles">
+  {% with
+    estagio_base_url="/explorar",
+    hx_target=target_id,
+    filtros_ativos=filtros_base,
+    estagio_atual=estagio_atual,
+    estagio_contagens=estagio_contagens
+  %}
+    {% include "partials/_estagio_tabs.html" %}
+  {% endwith %}
+
+  {# 2. Chips de tópicos clicáveis #}
+  {% if topicos_disponiveis %}
+  <div class="explorar-topicos" role="group" aria-label="Filtrar por tema">
+    {% for topico in topicos_disponiveis %}
+      {% set ativo = (filtros_base.get("topico") == topico.slug) %}
+      {% set qs_topico = montar_query(filtros_base, atualizar={"topico": None if ativo else topico.slug}, remover=["offset"]) %}
+      <a
+        class="chip-topico{% if ativo %} is-active{% endif %}"
+        href="/explorar{{ qs_topico }}"
+        hx-get="/explorar{{ qs_topico }}"
+        hx-target="{{ target_id }}"
+        hx-push-url="true"
+        {% if ativo %}aria-pressed="true"{% endif %}
+      >{{ topico.nome }} ({{ topico.total_eventos }})</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# 3. Gaveta retrátil Filtros (N) #}
+  {% with
+    filtros_action_url="/explorar",
+    hx_target=target_id,
+    filtros_ativos=filtros_base,
+    ufs_disponiveis=ufs_disponiveis,
+    municipios_disponiveis=municipios_disponiveis,
+    topicos_disponiveis=topicos_disponiveis,
+    drawer_aberto=false,
+    mostrar_busca=false,
+    mostrar_topicos=false,
+    total_filtros_ativos=total_filtros_gaveta
+  %}
+    {% include "partials/_filtros_drawer.html" %}
+  {% endwith %}
+</div>
+
+{# 4. Barra de status e filtros ativos #}
+<div class="explorar-status">
+  <p class="explorar-status__contagem">
+    <strong>{{ paginacao.total }}</strong>
+    {% if paginacao.total == 1 %}decisão encontrada{% else %}decisões encontradas{% endif %}
+  </p>
+
+  {% if pills_filtros_ativos %}
+  <div class="explorar-filtros-ativos" aria-label="Filtros ativos">
+    {% for pill in pills_filtros_ativos %}
+      {% set qs_sem = montar_query(filtros_base, remover=[pill.campo, "offset"]) %}
+      <a
+        class="filtro-ativo-pill"
+        href="/explorar{{ qs_sem }}"
+        {% if not pill.limpa_busca %}
+        hx-get="/explorar{{ qs_sem }}"
+        hx-target="{{ target_id }}"
+        hx-push-url="true"
+        {% endif %}
+        title="Remover filtro"
+      >
+        <span>{{ pill.rotulo }}</span>
+        <span class="filtro-ativo-pill__x" aria-hidden="true">×</span>
+      </a>
+    {% endfor %}
+
+    {# Navegação normal sem hx-get para sincronizar e limpar o campo de busca externo #}
+    <a class="explorar-limpar-tudo" href="/explorar">Limpar tudo</a>
+  </div>
+  {% endif %}
+</div>
+
+{# 5. Lista de eventos ou estado vazio #}
+{% if eventos %}
+  <div class="feed-lista">
+    {% for evento in eventos %}
+      {% include "partials/_evento_card.html" %}
+    {% endfor %}
+  </div>
+
+  {% with
+    paginacao=paginacao,
+    paginacao_base_url="/explorar",
+    hx_target=target_id,
+    filtros_ativos=filtros_base
+  %}
+    {% include "partials/_paginacao.html" %}
+  {% endwith %}
+{% else %}
+  {% if estagio_atual == "PAUTADO" %}
+    {% set tem_outros_filtros = (pills_filtros_ativos | length > 0) or filtros_base.get("data_inicio") or filtros_base.get("data_fim") %}
+    {% if tem_outros_filtros %}
+      {% with
+        empty_titulo="Nenhuma votação futura pautada para os filtros aplicados",
+        empty_descricao="Ainda não há votações futuras pautadas para este recorte com os filtros ativos. Experimente remover algum filtro ou conferir o que já foi votado.",
+        empty_acao_url="/explorar?estagio=VOTADO",
+        empty_acao_label="Ver o que já foi votado",
+        hx_target=None if tem_busca_ativa else target_id
+      %}
+        {% include "partials/_empty_state.html" %}
+      {% endwith %}
+    {% else %}
+      {% with
+        empty_titulo="Nenhuma votação em pauta no momento",
+        empty_descricao="Ainda não há votações futuras pautadas para este recorte. Assim que novas proposições entrarem na ordem do dia das Casas monitoradas, elas aparecerão aqui antes da deliberação.",
+        empty_acao_url="/explorar?estagio=VOTADO",
+        empty_acao_label="Ver o que já foi votado",
+        hx_target=target_id
+      %}
+        {% include "partials/_empty_state.html" %}
+      {% endwith %}
+    {% endif %}
+  {% else %}
+    {% with
+      empty_titulo="Nenhuma decisão encontrada para este recorte",
+      empty_descricao="Experimente trocar a aba de estágio, remover algum filtro ou buscar por outro termo em linguagem simples.",
+      empty_acao_url="/explorar",
+      empty_acao_label="Limpar filtros",
+      hx_target=None if tem_busca_ativa else target_id
+    %}
+      {% include "partials/_empty_state.html" %}
+    {% endwith %}
+  {% endif %}
+{% endif %}
